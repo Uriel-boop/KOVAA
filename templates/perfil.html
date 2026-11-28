@@ -776,6 +776,218 @@ button:hover,
     }
 }
 
+
+/* ==========================================
+   KOVA - PRODUCTOS Y SERVICIOS DEL PERFIL
+========================================== */
+
+.activo-tarjeta {
+    min-width: 0;
+    overflow: hidden;
+    background: var(--white-pure);
+    border: 1px solid var(--border-color);
+    border-radius: 16px;
+}
+
+.activo-fotografias {
+    display: flex;
+    gap: 8px;
+    padding: 10px;
+    overflow-x: auto;
+    background: var(--bg-gradient-turq);
+    scroll-snap-type: x mandatory;
+}
+
+.activo-foto {
+    flex: 0 0 100%;
+    width: 100%;
+    height: 190px;
+    object-fit: contain;
+    background: var(--white-pure);
+    border-radius: 12px;
+    scroll-snap-align: start;
+}
+
+.activo-sin-foto {
+    display: grid;
+    place-items: center;
+    flex: 0 0 100%;
+    min-height: 150px;
+    background: var(--soft-pink);
+    color: var(--primary-text);
+    border-radius: 12px;
+}
+
+.activo-informacion {
+    padding: 16px;
+    min-width: 0;
+}
+
+.activo-informacion h3 {
+    margin: 0 0 10px;
+    color: var(--primary-text);
+    font-size: 18px;
+    overflow-wrap: anywhere;
+}
+
+.activo-informacion p {
+    color: var(--body-text);
+    font-size: 14px;
+    line-height: 1.5;
+    margin: 8px 0;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+}
+
+.activo-informacion .activo-precio {
+    color: var(--primary-accent);
+    font-size: 21px;
+    font-weight: 700;
+}
+
+.activo-gestionar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-top: 15px;
+    padding: 11px;
+    background: var(--nav-bg-inactive);
+    color: var(--primary-text);
+    text-decoration: none;
+    font-size: 13px;
+    font-weight: 600;
+    border-radius: 10px;
+    transition: background .2s;
+}
+
+.activo-gestionar:hover {
+    background: var(--primary-accent);
+    color: var(--white-pure);
+}
+
+@media (max-width: 480px) {
+
+    .activo-foto {
+        height: 170px;
+    }
+
+    .activo-informacion {
+        padding: 12px;
+    }
+}
+
+
+/* ==========================================
+   KOVA - ENCABEZADO RESPONSIVE UNIFICADO
+========================================== */
+
+.perfil-navbar {
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    min-height: 85px;
+    gap: 15px;
+    padding: 15px 25px;
+}
+
+.perfil-marca {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.perfil-nav-acciones {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.perfil-nav-boton {
+    box-sizing: border-box;
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+
+    min-height: 42px;
+    min-width: 145px;
+    padding: 10px 15px;
+
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.2;
+
+    text-decoration: none;
+    text-align: center;
+    white-space: nowrap;
+    cursor: pointer;
+
+    background: var(--nav-bg-inactive);
+    color: var(--primary-text);
+}
+
+.perfil-nav-boton:hover {
+    background: var(--primary-accent);
+    color: var(--white-pure);
+}
+
+.perfil-nav-boton.perfil-salir {
+    background: var(--soft-pink);
+    color: var(--brand-identity);
+}
+
+.perfil-nav-boton.perfil-salir:hover {
+    background: var(--brand-identity-hover);
+    color: var(--white-pure);
+}
+
+@media (max-width: 768px) {
+
+    .perfil-navbar {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 12px;
+        padding: 12px 15px;
+        min-height: auto;
+    }
+
+    .perfil-marca {
+        justify-content: flex-start;
+    }
+
+    .perfil-nav-acciones {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        width: 100%;
+        gap: 10px;
+    }
+
+    .perfil-nav-boton {
+        width: 100%;
+        min-width: 0;
+        min-height: 42px;
+        font-size: 13px;
+        padding: 10px 5px;
+    }
+}
+
+@media (max-width: 360px) {
+
+    .perfil-navbar {
+        padding: 10px;
+    }
+
+    .perfil-nav-boton {
+        font-size: 12px;
+    }
+}
+
     </style>
 </head>
 
@@ -853,7 +1065,7 @@ button:hover,
             </div>
 
             <div>
-                <label for="rol">Rol de la cuenta</label>
+                <label for="rol">Tipo de cuenta</label>
                 <input type="text" id="rol" readonly>
             </div>
         </div>
@@ -871,9 +1083,12 @@ button:hover,
 
         <section class="tarjeta">
             <div class="mascotas-encabezado">
-                <div>
-                    <h2>Mis integrantes de la familia</h2>
-                    <p class="descripcion">
+                <div>                    
+                    <h2 id="tituloActivos">
+                        Mis integrantes de la familia
+                    </h2>
+
+                    <p class="descripcion" id="descripcionActivos">
                         Mascotas registradas en mi cuenta KOVA.
                     </p>
                 </div>
@@ -884,7 +1099,7 @@ button:hover,
             </div>
 
             <div id="listaMascotas" class="mascotas-grid">
-                <p>Cargando mascotas...</p>
+                <p>Cargando información...</p>
             </div>
         </section>
 
@@ -1166,8 +1381,6 @@ const esBase64 =
             }
         }
 
-        cargarMascotasPerfil();
-
         // ======================================
         // ELIMINAR MASCOTAS DEL PERFIL
         // ======================================
@@ -1292,6 +1505,222 @@ const esBase64 =
         });
 
 
+        // ==========================================
+        // KOVA - ACTIVOS DE CUENTAS COMERCIALES
+        // ==========================================
+
+        async function cargarActivosComerciales(tipo) {
+
+            const esVendedor = tipo.includes('vendedor');
+
+            const contenedor =
+                document.getElementById('listaMascotas');
+
+            const contador =
+                document.getElementById('totalMascotas');
+
+            document.getElementById('tituloActivos').textContent =
+                esVendedor ? 'Mis productos' : 'Mis servicios';
+
+            document.getElementById('descripcionActivos').textContent =
+                esVendedor
+                ? 'Productos registrados en mi cuenta KOVA.'
+                : 'Servicios registrados en mi cuenta KOVA.';
+
+            contenedor.textContent = 'Cargando información...';
+
+            contador.textContent = '...';
+
+            try {
+
+                const respuesta = await fetch(
+                    '/api/perfil/activos',
+                    {
+                        credentials: 'same-origin',
+                        cache: 'no-store'
+                    }
+                );
+
+                const datos = await respuesta.json();
+
+                if (!respuesta.ok || !datos.success) {
+                    throw new Error(
+                        datos.message || 'Error al cargar información.'
+                    );
+                }
+
+                const activos = datos.activos || [];
+
+                const etiqueta = esVendedor
+                    ? (activos.length === 1 ? 'producto' : 'productos')
+                    : (activos.length === 1 ? 'servicio' : 'servicios');
+
+                contador.textContent =
+                    `${activos.length} ${etiqueta}`;
+
+                contenedor.replaceChildren();
+
+                if (activos.length === 0) {
+
+                    const mensaje = document.createElement('p');
+
+                    mensaje.textContent = esVendedor
+                        ? 'Todavía no tienes productos registrados.'
+                        : 'Todavía no tienes servicios registrados.';
+
+                    contenedor.appendChild(mensaje);
+
+                    return;
+                }
+
+                activos.forEach(activo => {
+
+                    const tarjeta = document.createElement('article');
+
+                    tarjeta.className =
+                        'mascota-tarjeta activo-tarjeta';
+
+                    const imagenes = esVendedor
+                        ? [
+                            activo.imagen,
+                            activo.imagen_2,
+                            activo.imagen_3,
+                            activo.imagen_4,
+                            activo.imagen_5
+                        ]
+                        : [
+                            activo.imagen,
+                            activo.imagen2
+                        ];
+
+                    const fotografias = document.createElement('div');
+                    fotografias.className = 'activo-fotografias';
+
+                    const rutasValidas = imagenes
+                        .map(rutaImagenActivo)
+                        .filter(Boolean);
+
+                    if (rutasValidas.length > 0) {
+
+                        rutasValidas.forEach(ruta => {
+
+                            const foto = document.createElement('img');
+
+                            foto.className = 'activo-foto';
+                            foto.src = ruta;
+                            foto.alt = activo.nombre || 'Fotografía';
+                            foto.loading = 'lazy';
+
+                            foto.onerror = function () {
+
+                                const alternativa =
+                                    document.createElement('div');
+
+                                alternativa.className = 'activo-sin-foto';
+                                alternativa.textContent =
+                                    'Imagen no disponible';
+
+                                this.replaceWith(alternativa);
+                            };
+
+                            fotografias.appendChild(foto);
+                        });
+
+                    } else {
+
+                        const alternativa =
+                            document.createElement('div');
+
+                        alternativa.className = 'activo-sin-foto';
+
+                        alternativa.textContent = esVendedor
+                            ? '📦 Sin fotografía'
+                            : '🐾 Sin fotografía';
+
+                        fotografias.appendChild(alternativa);
+                    }
+
+                    const informacion = document.createElement('div');
+                    informacion.className = 'activo-informacion';
+
+                    const nombre = document.createElement('h3');
+                    nombre.textContent = activo.nombre || 'Sin nombre';
+
+                    const descripcion = document.createElement('p');
+                    descripcion.textContent =
+                        activo.descripcion || 'Sin descripción';
+
+                    const precio = document.createElement('p');
+                    precio.className = 'activo-precio';
+
+                    precio.textContent = activo.precio == null
+                        ? 'Consultar precio'
+                        : new Intl.NumberFormat('es-MX', {
+                            style: 'currency',
+                            currency: 'MXN'
+                        }).format(activo.precio);
+
+                    const detalle = document.createElement('p');
+
+                    detalle.textContent = esVendedor
+                        ? `Existencias: ${activo.cantidad ?? 0}`
+                        : `Disponibilidad: ${activo.dias_servicio || 'Consultar'}`;
+
+                    const gestionar = document.createElement('a');
+
+                    gestionar.className = 'activo-gestionar';
+
+                    gestionar.href = esVendedor
+                        ? '/vendedor'
+                        : '/prestador';
+
+                    gestionar.textContent = esVendedor
+                        ? 'Gestionar productos'
+                        : 'Gestionar servicios';
+
+                    informacion.append(
+                        nombre,
+                        descripcion,
+                        precio,
+                        detalle,
+                        gestionar
+                    );
+
+                    tarjeta.append(fotografias, informacion);
+
+                    contenedor.appendChild(tarjeta);
+                });
+
+            } catch (error) {
+
+                contador.textContent = '—';
+
+                contenedor.textContent =
+                    error.message || 'No fue posible cargar los registros.';
+            }
+        }
+
+        // Recuperar rutas de imágenes de productos y servicios
+        function rutaImagenActivo(valor) {
+
+            const ruta = String(valor || '').trim();
+
+            if (!ruta) return '';
+
+            if (/^\/?static\/uploads\/[\w%. -]+$/i.test(ruta)) {
+
+                return '/' + ruta.replace(/^\/+/, '');
+            }
+
+            if (/^[\w%. -]+$/.test(ruta)) {
+
+                return '/static/uploads/' + encodeURIComponent(ruta);
+            }
+
+            return '';
+        }
+
+
         async function cargarPerfil() {
             try {
                 const respuesta = await fetch('/api/perfil', {
@@ -1331,16 +1760,38 @@ const esBase64 =
                     usuario.correo_electronico || '';
 
                 obtener('rol').value =
-                    usuario.rol_sistema || 'usuario';
+                    usuario.tipo_usuario || 'Usuario general';
 
-                const tipo = (
+                
+                // Determinar el contenido según el tipo de cuenta
+
+                const tipo = String(
                     usuario.tipo_usuario || ''
-                ).toLowerCase();
+                ).trim().toLowerCase();
 
                 if (tipo.includes('vendedor')) {
+
                     obtener('volver').href = '/vendedor';
+
+                    await cargarActivosComerciales(tipo);
+
                 } else if (tipo.includes('prestador')) {
+
                     obtener('volver').href = '/prestador';
+
+                    await cargarActivosComerciales(tipo);
+
+                } else {
+
+                    obtener('volver').href = '/usuarios';
+
+                    obtener('tituloActivos').textContent =
+                        'Mis integrantes de la familia';
+
+                    obtener('descripcionActivos').textContent =
+                        'Mascotas registradas en mi cuenta KOVA.';
+
+                    await cargarMascotasPerfil();
                 }
 
                 // Mostrar foto si existe y está en static

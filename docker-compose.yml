@@ -23,7 +23,9 @@ services:
       - KOVA_ALLOWED_ORIGIN=${KOVA_ALLOWED_ORIGIN:-}
 
     volumes:
+      - kova_uploads:/app/static/uploads
       - kova_perfiles:/app/static/uploads/perfiles
+      - kova_generados:/app/static/generados
 
     networks:
       - kova-network
@@ -33,4 +35,6 @@ networks:
     driver: bridge
 
 volumes:
+  kova_uploads:
   kova_perfiles:
+  kova_generados:

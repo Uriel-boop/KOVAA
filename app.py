@@ -1187,6 +1187,130 @@ def perfil_usuario():
     return render_template('perfil.html')
 
 
+# ============================================================
+# KOVA - PRODUCTOS Y SERVICIOS DEL PERFIL
+# ============================================================
+
+@app.route('/api/perfil/activos', methods=['GET'])
+def activos_del_perfil():
+
+    id_usuario = session.get('id_usuario')
+
+    if not id_usuario:
+        return jsonify({
+            'success': False,
+            'message': 'Debes iniciar sesión.'
+        }), 401
+
+    conexion = None
+    cursor = None
+
+    try:
+        conexion = get_db_connection()
+        cursor = conexion.cursor(dictionary=True)
+
+        cursor.execute("""
+            SELECT tipo_usuario, estado_cuenta
+            FROM usuarios
+            WHERE id_usuario = %s
+        """, (id_usuario,))
+
+        usuario = cursor.fetchone()
+
+        if not usuario or usuario['estado_cuenta'] != 'activo':
+            return jsonify({
+                'success': False,
+                'message': 'Cuenta no disponible.'
+            }), 403
+
+        tipo = str(
+            usuario['tipo_usuario'] or ''
+        ).strip().lower()
+
+        # VENDEDOR DE PRODUCTOS
+        if 'vendedor' in tipo:
+
+            cursor.execute("""
+                SELECT
+                    id_producto,
+                    nombre_producto AS nombre,
+                    descripcion,
+                    precio,
+                    cantidad,
+                    imagen_1 AS imagen,
+                    imagen_2,
+                    imagen_3,
+                    imagen_4,
+                    imagen_5
+                FROM productos_vendedor
+                WHERE id_vendedor = %s
+                ORDER BY fecha_registro DESC
+            """, (id_usuario,))
+
+            categoria = 'productos'
+
+        # PRESTADOR DE SERVICIOS
+        elif 'prestador' in tipo:
+
+            cursor.execute("""
+                SELECT
+                    id_servicio,
+                    tipo_servicio AS nombre,
+                    descripcion,
+                    precio,
+                    dias_servicio,
+                    lugar_servicio,
+                    imagen1 AS imagen,
+                    imagen2
+                FROM servicios
+                WHERE id_usuario = %s
+                ORDER BY fecha_registro DESC
+            """, (id_usuario,))
+
+            categoria = 'servicios'
+
+        else:
+
+            return jsonify({
+                'success': False,
+                'message': 'Esta cuenta no es comercial.'
+            }), 403
+
+        registros = cursor.fetchall()
+
+        for registro in registros:
+
+            if registro.get('precio') is not None:
+                registro['precio'] = float(
+                    registro['precio']
+                )
+
+        return jsonify({
+            'success': True,
+            'categoria': categoria,
+            'activos': registros
+        }), 200
+
+    except Exception:
+
+        app.logger.exception(
+            'Error al consultar activos del perfil'
+        )
+
+        return jsonify({
+            'success': False,
+            'message': 'No fue posible cargar los registros.'
+        }), 500
+
+    finally:
+
+        if cursor:
+            cursor.close()
+
+        if conexion:
+            conexion.close()
+
+
 @app.route('/api/perfil', methods=['GET', 'PUT'])
 def api_perfil():
     id_usuario = session.get('id_usuario')
