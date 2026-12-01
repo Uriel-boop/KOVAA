@@ -36,14 +36,44 @@
     };
 
     const config = {
-        primeraAparicion: 3000,
-        cadaCuanto: 180000,
-        duracion: 9000,
-        cantidad: 16
+        primeraAparicion: 500,
+        duracion: 5000,
+        cantidad: 8,
+        efectosActivados: true
     };
 
-    let tarjeta, tiempoOcultar;
+    let tarjeta, tiempoOcultar, capa;
     let cerrada = false;
+    let mostrada = false;
+
+    const fechaActual = new Date();
+
+    const claveTemporada =
+        "kova_temporada_" +
+        fechaActual.getFullYear() + "_" +
+        (fechaActual.getMonth() + 1);
+
+    const movimientoReducido = window.matchMedia(
+        "(prefers-reduced-motion: reduce)"
+    );
+
+    function bienvenidaVista() {
+        try {
+            return localStorage.getItem(claveTemporada) === "1";
+        } catch {
+            return mostrada;
+        }
+    }
+
+    function guardarBienvenida() {
+        mostrada = true;
+
+        try {
+            localStorage.setItem(claveTemporada, "1");
+        } catch {
+            // Continuar si el almacenamiento está bloqueado.
+        }
+    }
 
     function obtenerTemporada() {
         return CALENDARIO[new Date().getMonth() + 1];
@@ -61,16 +91,49 @@
     }
 
     function ocultar() {
-        if (tarjeta) tarjeta.classList.remove("kova-visible");
+        clearTimeout(tiempoOcultar);
+
+        cerrada = true;
+
+        if (tarjeta) {
+            tarjeta.remove();
+            tarjeta = null;
+        }
+
+        if (capa) {
+            capa.remove();
+            capa = null;
+        }
     }
 
-    function mostrar() {
-        if (cerrada || document.hidden || modalAbierto()) return;
-        if (!tarjeta) return;
+        function mostrar() {
+        if (
+            cerrada ||
+            mostrada ||
+            bienvenidaVista() ||
+            document.hidden ||
+            modalAbierto()
+        ) return;
+
+        const temporada = obtenerTemporada();
+
+        guardarBienvenida();
+
+        crearTarjeta(temporada);
+
+        if (
+            config.efectosActivados &&
+            !movimientoReducido.matches
+        ) {
+            crearDecoraciones(temporada);
+        }
 
         tarjeta.classList.add("kova-visible");
-        clearTimeout(tiempoOcultar);
-        tiempoOcultar = setTimeout(ocultar, config.duracion);
+
+        tiempoOcultar = setTimeout(
+            ocultar,
+            config.duracion
+        );
     }
 
     function crearTarjeta(temporada) {
@@ -89,12 +152,15 @@
             ocultar();
         });
 
+        const usarImagen =
+            temporada.imagen && !movimientoReducido.matches;
+
         const visual = document.createElement(
-            temporada.imagen ? "img" : "div"
+            usarImagen ? "img" : "div"
         );
         visual.className = "kova-visual-temporada";
 
-        if (temporada.imagen) {
+        if (usarImagen) {
             visual.src = temporada.imagen;
             visual.alt = "Kova celebrando " + temporada.nombre;
             visual.loading = "eager";
@@ -113,7 +179,7 @@
     }
 
     function crearDecoraciones(temporada) {
-        const capa = document.createElement("div");
+        capa = document.createElement("div");
         capa.id = "kova-capa-temporada";
         capa.setAttribute("aria-hidden", "true");
 
@@ -148,14 +214,22 @@
             "kova-capa-temporada"
         ].forEach(id => document.getElementById(id)?.remove());
 
-        crearDecoraciones(temporada);
-        crearTarjeta(temporada);
+        if (bienvenidaVista()) return;
 
         setTimeout(mostrar, config.primeraAparicion);
-        setInterval(mostrar, config.cadaCuanto);
 
         document.addEventListener("visibilitychange", () => {
-            if (document.hidden) ocultar();
+            if (document.hidden && mostrada) {
+                ocultar();
+            } else if (!document.hidden && !mostrada) {
+                mostrar();
+            }
+        });
+
+        movimientoReducido.addEventListener("change", () => {
+            if (movimientoReducido.matches && mostrada) {
+                ocultar();
+            }
         });
     }
 

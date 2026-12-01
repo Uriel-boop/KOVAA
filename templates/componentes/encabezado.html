@@ -1,0 +1,81 @@
+<header class="kova-header" id="kova-header">
+
+    <div class="kova-header-superior">
+
+        <div class="kova-header-marca">
+
+            <a href="/usuarios" class="kova-header-logo">
+                <img
+                    src="{{ url_for('static', filename='img/LOGO_KOVA.png') }}"
+                    alt="KOVA">
+            </a>
+
+            <span
+                class="kova-header-etiqueta"
+                id="kova-header-etiqueta">
+                KOVA
+            </span>
+
+        </div>
+
+        <div class="kova-header-busqueda">
+            <input
+                type="search"
+                class="search-bar"
+                placeholder="Buscar en KOVA..."
+                aria-label="Buscar en KOVA">
+        </div>
+
+        <div class="kova-header-acciones">
+
+            <a href="/perfil" class="kova-header-perfil">
+                <span aria-hidden="true">👤</span>
+                <span>Mi perfil</span>
+            </a>
+
+            <button
+                type="button"
+                class="kova-header-salir"
+                onclick="cerrarSesion()">
+                Cerrar sesión
+            </button>
+
+            <button
+                type="button"
+                class="kova-header-menu"
+                id="kova-header-menu"
+                aria-label="Abrir menú"
+                aria-expanded="false"
+                aria-controls="kova-header-nav">
+                ☰
+            </button>
+
+        </div>
+
+    </div>
+
+    <nav
+        class="kova-header-nav"
+        id="kova-header-nav"
+        aria-label="Navegación principal">
+
+        <a href="/usuarios">Expediente 360°</a>
+
+        <a href="/mapa">Mapa &amp; Geocercas</a>
+
+        <a href="/galeria">Galería de Efectos</a>
+
+        <a href="/catalogo">Productos y Servicios</a>
+
+        <a href="/suscripciones">Suscripciones</a>
+
+        <button
+            type="button"
+            class="kova-header-salir-movil"
+            onclick="cerrarSesion()">
+            Cerrar sesión
+        </button>
+
+    </nav>
+
+</header>

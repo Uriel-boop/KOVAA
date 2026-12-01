@@ -8,29 +8,31 @@
     <script src="https://www.paypal.com/sdk/js?client-id=sb&currency=MXN"></script>
     <style>
         :root {
-            --primary-pink: #ff4f81;
-            --primary-pink-hover: #e83e6f;
-            --dark-teal: #238b8e;
-            --teal-light: #e0f2f1;
-            --bg-light: #f1f5f9;
-            --card-bg: #ffffff;
-            --border-color: #e2e8f0;
-            --text-dark: #1e293b;
-            --text-muted: #64748b;
-        
-            /* NUEVA PALETA DE COLORES KOVA */
-            --primary-accent: #008BA3;        /* Azul Turquesa / Cyan: Botones CTA, Badges */
-            --primary-accent-hover: #006F82;  /* Azul Turquesa Oscuro (hover) */
-            --primary-text: #0E2A47;          /* Azul Marino / Índigo: Títulos, Encabezados */
-            --brand-identity: #F25487;        /* Rosa Magenta KOVA: Destacados, Pestaña Activa */
-            --brand-identity-hover: #D83C6F;  /* Rosa Magenta Oscuro (hover) */
-            --soft-pink: #FDECF0;             /* Rosa Pastel Suave: Fondos cálidos / Badges */
-            --secondary-accent: #5E5CE6;      /* Azul Lavanda / Violeta: Iconografía / Secundarios */
-            --bg-gradient-turq: #EBF7FA;      /* Fondo Turquesa Claro general */
-            --body-text: #4A5568;             /* Gris Oscuro Neutro: Párrafos y subtítulos */
-            --white-pure: #FFFFFF;            /* Blanco Puro: Contenedores y tarjetas */
-            --border-color: #CBD5E1;          /* Borde gris neutro */
-            --nav-bg-inactive: #DFF0F4;       /* Fondo inactivo de navegación */
+            /* PALETA OFICIAL KOVA */
+
+            --primary-accent: #008BA3;
+            --primary-accent-hover: #006F82;
+            --primary-text: #0E2A47;
+            --brand-identity: #F25487;
+            --brand-identity-hover: #D83C6F;
+            --soft-pink: #FDECF0;
+            --secondary-accent: #5E5CE6;
+            --bg-gradient-turq: #EBF7FA;
+            --body-text: #4A5568;
+            --white-pure: #FFFFFF;
+            --border-color: #CBD5E1;
+            --nav-bg-inactive: #DFF0F4;
+
+            /* COMPATIBILIDAD CON ESTILOS EXISTENTES */
+
+            --primary-pink: var(--brand-identity);
+            --primary-pink-hover: var(--brand-identity-hover);
+            --dark-teal: var(--primary-accent);
+            --teal-light: var(--nav-bg-inactive);
+            --bg-light: var(--bg-gradient-turq);
+            --card-bg: var(--white-pure);
+            --text-dark: var(--primary-text);
+            --text-muted: var(--body-text);
         }
 
         
@@ -55,146 +57,6 @@
             max-width: 1280px;
             margin: 0 auto;
         }
-
-        /* === ENCABEZADO TOPBAR === */
-        .topbar {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            background-color: #ffffff;
-            padding: 12px 24px;
-            border-radius: 16px;
-            margin-bottom: 20px;
-            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.03);
-        }
-
-        .brand-container {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-        }
-
-        .brand-badge {
-            background-color: #fde8ef;
-            color: var(--primary-pink);
-            padding: 6px 16px;
-            border-radius: 20px;
-            font-size: 0.82rem;
-            font-weight: 700;
-            letter-spacing: 0.5px;
-            text-transform: uppercase;
-        }
-
-        .search-wrapper {
-            flex: 0 1 520px;
-        }
-
-        .search-bar {
-            width: 100%;
-            padding: 9px 20px;
-            border: 1px solid #cbd5e1;
-            border-radius: 24px;
-            outline: none;
-            font-size: 0.9rem;
-            color: #475569;
-            background-color: #ffffff;
-            transition: all 0.2s ease;
-        }
-
-        .search-bar::placeholder {
-            color: #94a3b8;
-        }
-
-        .search-bar:focus {
-            border-color: var(--primary-pink);
-            box-shadow: 0 0 0 3px rgba(255, 79, 129, 0.15);
-        }
-
-        .header-actions {
-            display: flex;
-            align-items: center;
-            gap: 16px;
-        }
-
-        .btn-cart-header {
-            background: transparent;
-            border: none;
-            cursor: pointer;
-            position: relative;
-            font-size: 1.3rem;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            padding: 4px;
-        }
-
-        .cart-badge {
-            position: absolute;
-            top: -4px;
-            right: -6px;
-            background-color: var(--primary-pink);
-            color: #ffffff;
-            font-size: 0.7rem;
-            font-weight: 700;
-            border-radius: 50%;
-            min-width: 18px;
-            height: 18px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-        }
-
-        .btn-logout {
-            border: 1px solid var(--primary-pink);
-            color: var(--primary-pink);
-            background-color: transparent;
-            padding: 7px 18px;
-            border-radius: 12px;
-            font-size: 0.88rem;
-            font-weight: 700;
-            cursor: pointer;
-            transition: all 0.2s ease;
-        }
-
-        .btn-logout:hover {
-            background-color: var(--primary-pink);
-            color: #ffffff;
-        }
-
-        /* === NAVEGACIÓN DE PESTAÑAS PRINCIPALES === */
-        .main-navigation {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            gap: 12px;
-            margin-bottom: 16px;
-        }
-
-        .nav-btn {
-            flex: 1;
-            text-align: center;
-            padding: 10px 16px;
-            background-color: var(--nav-bg-inactive);
-            color: var(--primary-text);
-            text-decoration: none;
-            font-weight: 700;
-            font-size: 0.88rem;
-            border-radius: 10px;
-            transition: all 0.2s ease-in-out;
-            border: none;
-            cursor: pointer;
-        }
-
-        .nav-btn:hover {
-            background-color: #CBE6ED;
-        }
-
-        .nav-btn.active {
-            background-color: var(--brand-identity) !important;
-            color: var(--white-pure) !important;
-            box-shadow: 0 3px 10px rgba(242, 84, 135, 0.3);
-        }
-
 
         /* === CONTENEDOR BLANCO PRINCIPAL DE CONTENIDO === */
         .main-card-container {
@@ -421,35 +283,370 @@
             color: var(--text-muted);
             line-height: 1;
         }
+
+        /* =========================================
+   ADAPTACIÓN RESPONSIVE - SUSCRIPCIONES KOVA
+========================================= */
+
+.container {
+    width: 100%;
+    min-width: 0;
+    max-width: 1280px;
+    margin: 0 auto;
+}
+
+.main-card-container {
+    width: 100%;
+    min-width: 0;
+    background: var(--white-pure);
+}
+
+.page-header h1 {
+    color: var(--primary-text);
+    line-height: 1.3;
+}
+
+.page-header p {
+    color: var(--body-text);
+    line-height: 1.6;
+}
+
+/* ESTADO DE SUSCRIPCIÓN */
+
+.subscription-status-banner {
+    background: linear-gradient(
+        135deg,
+        var(--primary-accent),
+        var(--primary-accent-hover)
+    );
+
+    flex-wrap: wrap;
+    gap: 12px;
+    line-height: 1.6;
+}
+
+.subscription-status-banner > div {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+/* TARJETAS DE SUSCRIPCIÓN */
+
+.pricing-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 24px;
+    padding-top: 12px;
+    align-items: stretch;
+}
+
+.pricing-card {
+    min-width: 0;
+    width: 100%;
+    overflow-wrap: anywhere;
+}
+
+.pricing-card.featured {
+    border-color: var(--brand-identity);
+    box-shadow: 0 8px 24px rgba(242, 84, 135, 0.15);
+}
+
+.plan-header h2 {
+    color: var(--primary-text);
+}
+
+.plan-price {
+    color: var(--primary-text);
+    line-height: 1.3;
+}
+
+.plan-features li {
+    color: var(--body-text);
+}
+
+.plan-features li::before {
+    color: var(--primary-accent);
+    flex-shrink: 0;
+}
+
+.btn-subscribe {
+    background: var(--brand-identity);
+    min-height: 46px;
+    white-space: normal;
+}
+
+.btn-subscribe:hover {
+    background: var(--brand-identity-hover);
+}
+
+.btn-current-plan {
+    min-height: 46px;
+    white-space: normal;
+}
+
+/* VENTANA DE PAYPAL */
+
+#modal-pago {
+    padding: 16px;
+    overflow-y: auto;
+    z-index: 2000;
+}
+
+#modal-pago .modal-content {
+    width: 100%;
+    max-width: 460px;
+    max-height: 90vh;
+    max-height: 90dvh;
+    overflow-y: auto;
+}
+
+#modal-plan-title {
+    padding-right: 30px;
+    color: var(--primary-text);
+    overflow-wrap: anywhere;
+}
+
+#paypal-button-container {
+    width: 100%;
+    min-width: 0;
+}
+
+.close-modal {
+    min-width: 44px;
+    min-height: 44px;
+    top: 8px;
+    right: 8px;
+}
+
+/* =========================================
+   TABLETS
+========================================= */
+
+@media (max-width: 1024px) {
+
+    .main-card-container {
+        padding: 24px;
+    }
+
+    .pricing-grid {
+        grid-template-columns:
+            repeat(2, minmax(0, 1fr));
+
+        gap: 24px;
+    }
+
+    .pricing-card {
+        padding: 26px 20px;
+    }
+
+    .plan-price {
+        font-size: 2rem;
+    }
+
+    #card-gran-familia {
+        grid-column: 1 / -1;
+        max-width: 480px;
+        justify-self: center;
+    }
+
+}
+
+/* =========================================
+   CELULARES
+========================================= */
+
+@media (max-width: 768px) {
+
+    body {
+        padding: 10px;
+    }
+
+    .container {
+        width: 100%;
+    }
+
+    .main-card-container {
+        padding: 16px;
+        border-radius: 16px;
+    }
+
+    .page-header {
+        margin-bottom: 20px;
+    }
+
+    .page-header h1 {
+        font-size: 1.4rem;
+    }
+
+    .page-header p {
+        font-size: 0.88rem;
+    }
+
+    /* Estado de suscripción */
+
+    .subscription-status-banner {
+        flex-direction: column;
+        align-items: flex-start;
+        padding: 16px;
+        margin-bottom: 22px;
+        gap: 8px;
+    }
+
+    .subscription-status-banner strong {
+        display: block;
+        margin-bottom: 5px;
+    }
+
+    #current-plan-name {
+        font-size: 0.88rem;
+    }
+
+    .badge-active {
+        margin-left: 0;
+        margin-top: 6px;
+    }
+
+    #subscription-expiration {
+        width: 100%;
+    }
+
+    /* Tarjetas */
+
+    .pricing-grid {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 26px;
+    }
+
+    .pricing-card {
+        padding: 24px 20px;
+        border-radius: 16px;
+    }
+
+    #card-gran-familia {
+        grid-column: auto;
+        max-width: none;
+    }
+
+    .pricing-card:hover {
+        transform: none;
+    }
+
+    .plan-header h2 {
+        font-size: 1.3rem;
+    }
+
+    .plan-price {
+        font-size: 2rem;
+        margin-bottom: 16px;
+    }
+
+    .plan-price span {
+        font-size: 0.85rem;
+    }
+
+    .plan-features {
+        margin-bottom: 20px;
+    }
+
+    .plan-features li {
+        font-size: 0.88rem;
+        padding: 10px 0;
+    }
+
+    .btn-subscribe,
+    .btn-current-plan {
+        min-height: 46px;
+        font-size: 0.95rem;
+    }
+
+    /* Ventana de pago */
+
+    #modal-pago .modal-content {
+        padding: 24px 18px;
+        border-radius: 16px;
+    }
+
+    #modal-plan-title {
+        font-size: 1.15rem;
+    }
+
+    #modal-plan-price {
+        font-size: 1.2rem !important;
+    }
+
+}
+
+/* =========================================
+   CELULARES PEQUEÑOS
+========================================= */
+
+@media (max-width: 380px) {
+
+    body {
+        padding: 6px;
+    }
+
+    .main-card-container {
+        padding: 12px;
+    }
+
+    .page-header h1 {
+        font-size: 1.25rem;
+    }
+
+    .pricing-card {
+        padding: 20px 14px;
+    }
+
+    .plan-price {
+        font-size: 1.8rem;
+    }
+
+    .plan-features li {
+        font-size: 0.82rem;
+    }
+
+    .badge-popular {
+        right: 12px;
+    }
+
+    #modal-pago {
+        padding: 8px;
+    }
+
+}
+
+/* =========================================
+   ACCESIBILIDAD - MOVIMIENTO REDUCIDO
+========================================= */
+
+@media (prefers-reduced-motion: reduce) {
+
+    .pricing-card,
+    .btn-subscribe {
+        transition: none;
+    }
+
+    .pricing-card:hover,
+    .btn-subscribe:hover {
+        transform: none;
+    }
+
+}
     </style>
     <!-- Estilos de ambientación mensual KOVA -->
     <link rel="stylesheet" href="{{ url_for('static', filename='css/temporadas.css', v='20261116-2') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/responsive.css', v='3') }}">
     <link rel="stylesheet"
       href="{{ url_for('static', filename='css/perfil-global.css') }}">
-
+      <!-- Encabezado global KOVA -->
+    <link rel="stylesheet"
+      href="{{ url_for('static', filename='css/encabezado.css') }}">
 </head>
 <body>
 
     <div class="container">
-        <!-- Header Topbar -->
-        <header class="topbar">
-            <div class="brand-container">
-                <img src="../static/img/LOGO_KOVA.png" alt="Logo KOVA" style="height: 48px; width: auto; border-radius: 6px;">
-                <span class="brand-badge">SUSCRIPCIONES</span>
-            </div>
-
-            <div class="search-wrapper">
-                <input type="text" class="search-bar" placeholder="Buscar por nombre, tutor, chip, o token NFC rotatorio...">
-            </div>
-
-            <div class="header-actions">
-                <button onclick="cerrarSesion()" class="btn-logout">Cerrar Sesión</button>
-            </div>
-        </header>
-
-        <!-- Navegación de 5 Pestañas -->
-        <div id="navbar-container"></div>
+        <!-- Encabezado global KOVA -->
+        {% include 'componentes/encabezado.html' %}
 
         <!-- Contenedor Principal Estilizado -->
         <main class="main-card-container">
@@ -638,26 +835,6 @@
             document.getElementById('modal-pago').style.display = 'none';
         }
 
-        // Carga y resalta proporcionalmente la barra de navegación de 4 pestañas
-    document.addEventListener('DOMContentLoaded', function() {
-        const currentPage = window.location.pathname.split('/').filter(Boolean).pop() || 'suscripciones';
-
-        const navHTML = `
-        <nav class="main-navigation">            
-            <a href="/usuarios" class="nav-btn ${currentPage === 'usuarios' ? 'active' : ''}">Expediente 360°</a>
-            <a href="/mapa" class="nav-btn ${currentPage === 'mapa' ? 'active' : ''}">Mapa & Geocercas</a>
-            <a href="/galeria" class="nav-btn ${currentPage === 'galeria' ? 'active' : ''}">Galería de Efectos</a>
-            <a href="/catalogo" class="nav-btn ${currentPage === 'catalogo' ? 'active' : ''}">Productos y Servicios</a>
-            <a href="/suscripciones" class="nav-btn ${currentPage === 'suscripciones' ? 'active' : ''}">Suscripciones</a>
-        </nav>
-        `;
-
-        const navContainer = document.getElementById('navbar-container');
-        if (navContainer) {
-            navContainer.innerHTML = navHTML;
-        }
-    });
-
         function cerrarSesion() {
             localStorage.removeItem('kova_current_user');
             alert("Has cerrado sesión exitosamente.");
@@ -671,6 +848,6 @@
     <!-- Animaciones y festividades de KOVA -->
     <script src="{{ url_for('static', filename='js/temporadas.js', v='20261116-2') }}" defer></script>
     <script src="{{ url_for('static', filename='js/perfil-global.js') }}" defer></script>
-
+    <script src="{{ url_for('static', filename='js/encabezado.js') }}" defer></script>
 </body>
 </html>

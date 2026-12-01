@@ -50,48 +50,345 @@
         .item-carrito img { width: 50px; height: 50px; object-fit: cover; border-radius: 6px; }
         .btn-qty { background: #eee; border: none; padding: 4px 8px; font-weight: bold; cursor: pointer; border-radius: 4px; }
         .btn-trash { background: none; border: none; color: #e74c3c; cursor: pointer; font-size: 1rem; }
+
+        /* =========================================
+   CATÁLOGO RESPONSIVE KOVA
+========================================= */
+
+.catalogo-toolbar {
+    background: var(--white-pure);
+    padding: 20px;
+    border-radius: 16px;
+    margin-top: 16px;
+    margin-bottom: 16px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.04);
+}
+
+.catalogo-titulo {
+    color: #0E2A47;
+    font-size: 1.5rem;
+    font-weight: 800;
+    margin-bottom: 16px;
+}
+
+.catalogo-acciones {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 15px;
+    flex-wrap: wrap;
+}
+
+.catalogo-filtros {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.catalogo-filtro {
+    background: transparent;
+    color: var(--brand-identity);
+    border: 2px solid var(--brand-identity);
+    padding: 10px 30px;
+    border-radius: 20px;
+    font-weight: 700;
+    cursor: pointer;
+    min-height: 42px;
+    transition: background 0.2s;
+}
+
+#btn-productos {
+    background: var(--brand-identity);
+    color: white;
+}
+
+.catalogo-toolbar .cart-icon-container {
+    border: 1px solid #F8D4E0;
+    justify-content: center;
+    min-height: 42px;
+    font-size: 0.9rem;
+}
+
+#grid-catalogo {
+    display: grid;
+    grid-template-columns:
+        repeat(auto-fill, minmax(250px, 1fr));
+    gap: 20px;
+    padding: 4px 0 24px;
+    width: 100%;
+}
+
+#grid-catalogo > p {
+    grid-column: 1 / -1;
+}
+
+.tarjeta-catalogo {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.tarjeta-catalogo .img-principal {
+    display: block;
+    max-width: 100%;
+}
+
+#modalVistaPrevia > div {
+    max-height: 90vh;
+}
+
+#modalVistaPrevia > div > button {
+    z-index: 5;
+}
+
+#modal-info {
+    overflow-wrap: anywhere;
+}
+
+.carrito-col {
+    min-width: 0;
+}
+
+.item-carrito {
+    flex-wrap: wrap;
+    overflow-wrap: anywhere;
+}
+
+/* =========================================
+   TABLETAS
+========================================= */
+
+@media (max-width: 1024px) {
+
+    #grid-catalogo {
+        grid-template-columns:
+            repeat(auto-fill, minmax(220px, 1fr));
+        gap: 15px;
+    }
+
+}
+
+/* =========================================
+   CELULARES
+========================================= */
+
+@media (max-width: 768px) {
+
+    body {
+        padding: 10px !important;
+    }
+
+    .catalogo-toolbar {
+        padding: 14px;
+        margin-top: 12px;
+        margin-bottom: 12px;
+    }
+
+    .catalogo-titulo {
+        font-size: 1.2rem;
+        margin-bottom: 12px;
+    }
+
+    .catalogo-acciones {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 10px;
+    }
+
+    .catalogo-filtros {
+        width: 100%;
+    }
+
+    .catalogo-filtro {
+        flex: 1;
+        padding: 10px 12px;
+        min-width: 0;
+        font-size: 0.85rem;
+    }
+
+    .catalogo-toolbar .cart-icon-container {
+        width: 100%;
+    }
+
+    #grid-catalogo {
+        grid-template-columns:
+            repeat(2, minmax(0, 1fr));
+        gap: 10px;
+        padding: 0 0 20px;
+    }
+
+    .tarjeta-catalogo {
+        padding: 10px !important;
+    }
+
+    .tarjeta-catalogo .img-principal {
+        height: 145px !important;
+        object-fit: contain !important;
+        background: #F8FAFC;
+    }
+
+    .tarjeta-catalogo > div:first-child {
+        flex-direction: column;
+    }
+
+    .tarjeta-catalogo > div:first-child > div:first-child {
+        order: 2;
+        flex-direction: row !important;
+        width: 100% !important;
+        max-height: 50px !important;
+        overflow-x: auto !important;
+        overflow-y: hidden !important;
+        gap: 5px;
+    }
+
+    .tarjeta-catalogo > div:first-child > div:first-child img {
+        width: 32px !important;
+        height: 32px !important;
+        flex-shrink: 0;
+    }
+
+    .tarjeta-catalogo h4 {
+        font-size: 0.95rem !important;
+    }
+
+    .tarjeta-catalogo h3 {
+        font-size: 1rem !important;
+    }
+
+    .tarjeta-catalogo > button {
+        font-size: 0.7rem !important;
+        min-height: 40px;
+    }
+
+    /* Ventana de detalles */
+
+    #modalVistaPrevia > div {
+        width: 94% !important;
+        max-height: 90dvh !important;
+        flex-direction: column !important;
+        overflow-y: auto !important;
+    }
+
+    #modal-img-container {
+        width: 100% !important;
+        padding: 15px !important;
+        flex-shrink: 0;
+    }
+
+    #modal-img {
+        max-height: 30vh !important;
+    }
+
+    #modal-info {
+        width: 100% !important;
+        padding: 18px !important;
+        overflow-y: visible !important;
+    }
+
+    #modal-info h1 {
+        font-size: 20px !important;
+    }
+
+    #modal-info h2 {
+        font-size: 25px !important;
+    }
+
+    /* Ventana del carrito */
+
+    .carrito-contenido {
+        width: 94%;
+        grid-template-columns: 1fr;
+        padding: 12px;
+        gap: 12px;
+        max-height: 90dvh;
+        overflow-y: auto;
+    }
+
+    .carrito-col {
+        padding: 12px;
+    }
+
+    #lista-articulos-carrito {
+        max-height: 240px !important;
+    }
+
+    .btn-qty {
+        min-width: 32px;
+        min-height: 32px;
+    }
+
+}
+
+/* Celulares pequeños */
+
+@media (max-width: 360px) {
+
+    #grid-catalogo {
+        grid-template-columns: 1fr;
+    }
+
+    .tarjeta-catalogo .img-principal {
+        height: 190px !important;
+    }
+
+}
     </style>
     <!-- Estilos de ambientación mensual KOVA -->
     <link rel="stylesheet" href="{{ url_for('static', filename='css/temporadas.css', v='20261116-2') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/responsive.css', v='3') }}">
     <link rel="stylesheet"
       href="{{ url_for('static', filename='css/perfil-global.css') }}">
-
-
+    <link rel="stylesheet"
+      href="{{ url_for('static', filename='css/encabezado.css') }}">
 </head>
 <body>
 
-    <header class="topbar">
-        <div style="display: flex; align-items: center; gap: 12px;">
-            <img src="static/img/LOGO_KOVA.png" alt="Logo" style="height: 48px;">
-            <span class="brand-badge">PRODUCTOS Y SERVICIOS</span>
-        </div>
-        <div style="display: flex; align-items: center; gap: 15px;">
-            <div class="cart-icon-container" onclick="abrirCarrito()">
-                <i class="fa-solid fa-shopping-cart"></i> Carrito <span class="cart-badge" id="cart-count">0</span>
+    {% include 'componentes/encabezado.html' %}
+
+    <!-- Encabezado interno del catálogo -->
+    <section class="catalogo-toolbar">
+
+        <h2 class="catalogo-titulo">
+            Productos y Servicios
+        </h2>
+
+        <div class="catalogo-acciones">
+
+            <div class="catalogo-filtros">
+
+                <button id="btn-productos"
+                        class="catalogo-filtro"
+                        onclick="mostrarCatalogo('productos')">
+                    Productos
+                </button>
+
+                <button id="btn-servicios"
+                        class="catalogo-filtro"
+                        onclick="mostrarCatalogo('servicios')">
+                    Servicios
+                </button>
+
             </div>
-            <button onclick="cerrarSesion()" style="border: 1.5px solid var(--brand-identity); color: var(--brand-identity); background: transparent; padding: 6px 18px; border-radius: 10px; font-weight: 700; cursor: pointer;">Cerrar Sesión</button>
+
+            <button type="button"
+                    class="cart-icon-container"
+                    onclick="abrirCarrito()">
+
+                <i class="fa-solid fa-shopping-cart"></i>
+
+                <span>Carrito de compras</span>
+
+                <span class="cart-badge" id="cart-count">
+                    0
+                </span>
+
+            </button>
+
         </div>
-    </header>
 
-    <div id="navbar-container">
-        <nav class="main-navigation">
-            <a href="/usuarios" class="nav-btn">Expediente 360°</a>
-            <a href="/mapa" class="nav-btn">Mapa & Geocercas</a>
-            <a href="/galeria" class="nav-btn">Galería de Efectos</a>
-            <a href="/catalogo" class="nav-btn active">Productos y Servicios</a>
-            <a href="/suscripciones" class="nav-btn">Suscripciones</a>
-        </nav>
-    </div>
+    </section>
 
-    <!-- Botones de Filtro (Estilo unificado) -->
-    <div style="margin: 20px; display:flex; gap:10px; justify-content:center;">
-        <button id="btn-productos" style="background:#d76ba6; color:white; border:none; padding:10px 30px; border-radius:20px; font-weight:bold; cursor:pointer;" onclick="mostrarCatalogo('productos')">Productos</button>
-        <button id="btn-servicios" style="background:transparent; color:#d76ba6; border:2px solid #d76ba6; padding:10px 30px; border-radius:20px; font-weight:bold; cursor:pointer;" onclick="mostrarCatalogo('servicios')">Servicios</button>
-    </div>
-
-    <!-- Contenedor del Catálogo -->
-    <div id="grid-catalogo" style="display:grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap:20px; padding:20px;"></div>
+    <!-- Contenedor del catálogo -->
+    <div id="grid-catalogo"></div>
     
     <!-- Modal Detalles (Estilo MercadoLibre) -->
     <div id="modalVistaPrevia" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.7); z-index:2000; justify-content:center; align-items:center;">
@@ -198,11 +495,11 @@
                             }
                         }
 
-                        let principalImg = imgs.length > 0 ? `/static/uploads/${imgs[0]}` : 'img/LOGO_KOVA.png';
+                        let principalImg = imgs.length > 0 ? `/static/uploads/${imgs[0]}` : '/static/img/LOGO_KOVA.png';
                         
                         let miniaturasHtml = '';
                         imgs.forEach(img => {
-                            miniaturasHtml += `<img src="http://127.0.0.1:5000/static/uploads/${img}" onclick="cambiarPrincipal(this, '${img}')" onmouseover="cambiarPrincipal(this, '${img}')">`;
+                            miniaturasHtml += `<img src="/static/uploads/${img}" onclick="cambiarPrincipal(this, '${img}')" onmouseover="cambiarPrincipal(this, '${img}')">`;
                         });
 
                         let card = document.createElement('div');
@@ -234,7 +531,7 @@
 
         function cambiarPrincipal(miniaturaImg, nombreArchivo) {
             let visorPrincipal = miniaturaImg.closest('.ml-visor').querySelector('.ml-principal img');
-            visorPrincipal.src = `http://127.0.0.1:5000/static/uploads/${nombreArchivo}`;
+            visorPrincipal.src = `/static/uploads/${nombreArchivo}`;
         }
 
         function agregarAlCarrito(idProducto) {
@@ -279,7 +576,7 @@
                             imgs.push(imgName);
                         }
                     }
-                    let imgUrl = imgs.length > 0 ? `http://127.0.0.1:5000/static/uploads/${imgs[0]}` : 'img/LOGO_KOVA.png';
+                    let imgUrl = imgs.length > 0 ? `/static/uploads/${imgs[0]}` : '/static/img/LOGO_KOVA.png';
                     subtotal += (parseFloat(item.precio) * item.cantidad);
 
                     listaHtml += `
@@ -344,7 +641,7 @@
         function finalizarCompraExitosa() {
             carrito.forEach(item => {
                 for(let i=0; i<item.cantidad; i++) {
-                    fetch('http://127.0.0.1:5000/api/comprar_producto', {
+                    fetch('/api/comprar_producto', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ id_producto: (item.id_producto || item.id) })
@@ -360,11 +657,6 @@
             mostrarCatalogo('productos');
         }
 
-        function cerrarSesion() {
-            localStorage.clear();
-            window.location.href = 'index.html';
-        }
-
         const API_URL = '';
 
         async function mostrarCatalogo(tipo) {
@@ -377,11 +669,11 @@
             const btnP = document.getElementById('btn-productos');
             const btnS = document.getElementById('btn-servicios');
             if (tipo === 'productos') {
-                btnP.style.background = '#d76ba6'; btnP.style.color = 'white'; btnP.style.border = 'none';
-                btnS.style.background = 'transparent'; btnS.style.color = '#d76ba6'; btnS.style.border = '2px solid #d76ba6';
+                btnP.style.background = '#F25487'; btnP.style.color = 'white'; btnP.style.border = 'none';
+                btnS.style.background = 'transparent'; btnS.style.color = '#F25487'; btnS.style.border = '2px solid #F25487';
             } else {
-                btnS.style.background = '#d76ba6'; btnS.style.color = 'white'; btnS.style.border = 'none';
-                btnP.style.background = 'transparent'; btnP.style.color = '#d76ba6'; btnP.style.border = '2px solid #d76ba6';
+                btnS.style.background = '#F25487'; btnS.style.color = 'white'; btnS.style.border = 'none';
+                btnP.style.background = 'transparent'; btnP.style.color = '#F25487'; btnP.style.border = '2px solid #F25487';
             }
 
             try {
@@ -450,7 +742,7 @@
                             </div>
                             <h3 style="color:teal; margin:0 0 15px 0; font-size:1.2rem;">$${item.precio} MXN</h3>
                         </div>
-                        <button onclick="abrirModalDetalle('${itemEncoded}', '${tipo}', this.closest('.tarjeta-catalogo').querySelector('.img-principal').src, '${titulo}')" style="width:100%; background:#d76ba6; color:white; border:none; padding:10px; border-radius:20px; font-weight:bold; cursor:pointer; text-transform:uppercase; font-size:12px;">Ver Detalles</button>
+                        <button onclick="abrirModalDetalle('${itemEncoded}', '${tipo}', this.closest('.tarjeta-catalogo').querySelector('.img-principal').src, '${titulo}')" style="width:100%; background:#F25487; color:white; border:none; padding:10px; border-radius:20px; font-weight:bold; cursor:pointer; text-transform:uppercase; font-size:12px;">Ver Detalles</button>
                     `;
                     contenedor.appendChild(card);
                 });
@@ -502,7 +794,7 @@
                     <p style="color:green; font-weight:bold; margin-bottom:20px;">✓ Stock disponible: ${item.stock || item.cantidad} unidades</p>
                     <p style="color:#555; line-height:1.6; white-space:pre-wrap;">${item.descripcion}</p>
                 `;
-                botonAccion = `<button onclick="agregarAlCarrito(${item.id_producto || item.id}); document.getElementById('modalVistaPrevia').style.display='none';" style="width:100%; background:#d76ba6; color:white; border:none; padding:15px; border-radius:20px; font-size:14px; font-weight:bold; cursor:pointer; text-transform:uppercase;">Agregar al carrito</button>`;
+                botonAccion = `<button onclick="agregarAlCarrito(${item.id_producto || item.id}); document.getElementById('modalVistaPrevia').style.display='none';" style="width:100%; background:#F25487; color:white; border:none; padding:15px; border-radius:20px; font-size:14px; font-weight:bold; cursor:pointer; text-transform:uppercase;">Agregar al carrito</button>`;
             } else {
                 detallesExtra = `
                     <p style="color:#555; line-height:1.6; margin-bottom:15px; white-space:pre-wrap;">${item.descripcion}</p>
@@ -513,7 +805,7 @@
                         ${item.ubicacion ? `<p style="margin:5px 0;"><strong>Ubicación:</strong> <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(item.ubicacion)}" target="_blank">${item.ubicacion}</a></p>` : ''}
                     </div>
                 `;
-                botonAccion = `<a href="tel:${item.contacto}" style="display:block; text-align:center; width:100%; box-sizing:border-box; background:#d76ba6; color:white; text-decoration:none; padding:15px; border-radius:20px; font-size:14px; font-weight:bold; text-transform:uppercase;">Contactar (Llamada)</a>`;
+                botonAccion = `<a href="tel:${item.contacto}" style="display:block; text-align:center; width:100%; box-sizing:border-box; background:#F25487; color:white; text-decoration:none; padding:15px; border-radius:20px; font-size:14px; font-weight:bold; text-transform:uppercase;">Contactar (Llamada)</a>`;
             }
 
             infoContainer.innerHTML = `
@@ -531,16 +823,13 @@
 
         mostrarCatalogo('productos');
 
-        function cerrarSesion() {
-            localStorage.removeItem('kova_current_user');
-            alert("Has cerrado sesión exitosamente.");
-            window.location.href = "/login";
-        }
+        
 
     </script>  
     <!-- Animaciones y festividades de KOVA -->
     <script src="{{ url_for('static', filename='js/temporadas.js', v='20261116-2') }}" defer></script>
     <script src="{{ url_for('static', filename='js/perfil-global.js') }}" defer></script>
+    <script src="{{ url_for('static', filename='js/encabezado.js') }}" defer></script>
 
 </body>
 </html>

@@ -41,134 +41,6 @@
             min-height: 100vh;
         }
 
-        .topbar {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            background-color: var(--white-pure);
-            padding: 10px 24px;
-            border-radius: 14px;
-            margin-bottom: 16px;
-            box-shadow: 0 4px 12px rgba(14, 42, 71, 0.05);
-        }
-
-        .brand-container {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-        }
-
-        .brand-badge {
-            background-color: var(--soft-pink);
-            color: var(--brand-identity);
-            padding: 6px 14px;
-            border-radius: 20px;
-            font-size: 0.8rem;
-            font-weight: 700;
-            letter-spacing: 0.5px;
-            text-transform: uppercase;
-        }
-        
-
-        .search-wrapper {
-            flex: 0 1 550px;
-        }
-
-        .search-bar {
-            width: 100%;
-            padding: 9px 20px;
-            border: 1px solid var(--border-color);
-            border-radius: 24px;
-            outline: none;
-            font-size: 0.88rem;
-            color: var(--body-text);
-            background-color: var(--white-pure);
-        }
-        .search-bar:focus {
-            border-color: var(--primary-accent);
-            box-shadow: 0 0 0 3px rgba(0, 139, 163, 0.15);
-        }
-
-
-        .header-actions {
-            display: flex;
-            align-items: center;
-            gap: 16px;
-        }
-
-        .btn-cart-header {
-            background: transparent;
-            border: none;
-            cursor: pointer;
-            position: relative;
-            font-size: 1.3rem;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            padding: 4px;
-            color: var(--primary-text);
-        }
-
-        .cart-badge {
-            position: absolute;
-            top: -4px;
-            right: -6px;
-            background-color: var(--brand-identity);
-            color: var(--white-pure);
-            font-size: 0.7rem;
-            font-weight: 700;
-            border-radius: 50%;
-            min-width: 18px;
-            height: 18px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-        }
-
-        .btn-logout {
-            border: 1.5px solid var(--brand-identity);
-            color: var(--brand-identity);
-            background-color: transparent;
-            padding: 6px 18px;
-            border-radius: 10px;
-            font-size: 0.88rem;
-            font-weight: 700;
-            cursor: pointer;
-            transition: all 0.2s ease;
-        }
-
-        .btn-logout:hover {
-            background-color: var(--brand-identity);
-            color: var(--white-pure);
-        }
-
-        .main-navigation {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            gap: 12px;
-            margin-bottom: 16px;
-        }
-
-        .nav-btn {
-            flex: 1;
-            text-align: center;
-            padding: 10px 16px;
-            background-color: var(--nav-bg-inactive);
-            color: var(--primary-text);
-            text-decoration: none;
-            font-weight: 700;
-            font-size: 0.88rem;
-            border-radius: 10px;
-            border: none;
-            cursor: pointer;
-        }
-
-        .nav-btn.active {
-            background-color: var(--brand-identity) !important;
-            color: var(--white-pure) !important;
-            box-shadow: 0 3px 10px rgba(242, 84, 135, 0.3);
-        }
 
         .main-container {
             display: grid;
@@ -416,6 +288,125 @@
             border-color: var(--brand-identity);
             box-shadow: 0 2px 6px rgba(242, 84, 135, 0.3);
         }
+
+        /* =========================================
+        RESPONSIVE - EXPEDIENTE 360°
+        ========================================= */
+
+        .main-container {
+            width: 100%;
+            min-width: 0;
+            grid-template-columns: 360px minmax(0, 1fr);
+        }
+
+        .main-container > .card {
+            min-width: 0;
+        }
+
+        .form-group {
+            min-width: 0;
+        }
+
+        .form-group input,
+        .form-group textarea,
+        .form-group select {
+            max-width: 100%;
+        }
+
+        /* Tablets */
+        @media (max-width: 1024px) {
+
+            .main-container {
+                grid-template-columns: 300px minmax(0, 1fr);
+                gap: 15px;
+            }
+
+            .main-container > .card {
+                padding: 16px;
+            }
+        }
+
+        /* Celulares */
+        @media (max-width: 768px) {
+
+            body {
+                padding: 10px;
+            }
+
+            .main-container {
+                grid-template-columns: minmax(0, 1fr);
+                gap: 15px;
+            }
+
+            .main-container > .card {
+                width: 100%;
+                padding: 16px;
+            }
+
+            .pet-photo-container img {
+                width: 100%;
+                height: clamp(200px, 65vw, 320px);
+                object-fit: cover;
+            }
+
+            .btn-action {
+                min-height: 44px;
+                white-space: normal;
+            }
+
+            .modal-content {
+                width: 95%;
+                max-height: 85vh;
+                padding: 16px;
+            }
+
+            .modal-header h2 {
+                font-size: 1.1rem;
+            }
+
+            .grid-2 {
+                grid-template-columns: minmax(0, 1fr);
+            }
+
+            .btn-kova {
+                max-width: 100%;
+                justify-content: center;
+                white-space: normal;
+            }
+
+            .sub-grupo > div:first-child {
+                grid-template-columns: 1fr !important;
+            }
+
+            .info-val {
+                overflow-wrap: anywhere;
+            }
+
+            #logs-container {
+                overflow-wrap: anywhere;
+            }
+        }
+
+        /* Celulares pequeños */
+        @media (max-width: 380px) {
+
+            body {
+                padding: 6px;
+            }
+
+            .main-container > .card {
+                padding: 12px;
+            }
+
+            .main-container h2 {
+                font-size: 1.2rem;
+            }
+
+            .btn-action,
+            .btn-kova {
+                font-size: 0.82rem;
+            }
+        }
     </style>
 
     <!-- Estilos de ambientación mensual KOVA -->
@@ -423,28 +414,13 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/responsive.css', v='1') }}">
     <link rel="stylesheet"
       href="{{ url_for('static', filename='css/perfil-global.css') }}">
-
+      <link rel="stylesheet"
+      href="{{ url_for('static', filename='css/encabezado.css') }}">
 </head>
 <body>
 
-    <!-- Header Topbar -->
-    <header class="topbar">
-        <div class="brand-container">
-            <img src="static/img/LOGO_KOVA.png" alt="Logo KOVA" style="height: 48px; width: auto; border-radius: 6px;">
-            <span class="brand-badge">EXPEDIENTE 360°</span>
-        </div>
-
-        <div class="search-wrapper">
-            <input type="text" class="search-bar" placeholder="Buscar por nombre, tutor, chip, o token NFC...">
-        </div>
-        <div class="header-actions">
-            <button onclick="cerrarSesion()" class="btn-logout">Cerrar Sesión</button>
-        </div>
-        
-    </header>
-
-    <!-- Navegación Dinámica -->
-    <div id="navbar-container"></div>
+    <!-- Encabezado global KOVA -->
+    {% include 'componentes/encabezado.html' %}
     
 
     <main class="main-container">
@@ -1571,23 +1547,6 @@
             window.location.href = "/login";
         }
 
-        
-document.addEventListener('DOMContentLoaded', function() {
-    const currentPage = window.location.pathname
-        .split('/')
-        .filter(Boolean)
-        .pop() || 'usuarios';
-
-    document.getElementById('navbar-container').innerHTML = `
-        <nav class="main-navigation">
-            <a href="/usuarios" class="nav-btn ${currentPage === 'usuarios' ? 'active' : ''}">Expediente 360°</a>
-            <a href="/mapa" class="nav-btn ${currentPage === 'mapa' ? 'active' : ''}">Mapa & Geocercas</a>
-            <a href="/galeria" class="nav-btn ${currentPage === 'galeria' ? 'active' : ''}">Galería de Efectos</a>
-            <a href="/catalogo" class="nav-btn ${currentPage === 'catalogo' ? 'active' : ''}">Productos y Servicios</a>
-            <a href="/suscripciones" class="nav-btn ${currentPage === 'suscripciones' ? 'active' : ''}">Suscripciones</a>
-        </nav>
-    `;
-});
 
         function exportarCarnetPDF() {
             const m = listaMascotas[mascotaSeleccionadaIndex];
@@ -1732,6 +1691,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     <!-- Animaciones y festividades de KOVA -->
     <script src="{{ url_for('static', filename='js/temporadas.js', v='20261116-2') }}" defer></script>
+    
 
     
 
@@ -1768,6 +1728,7 @@ document.addEventListener('DOMContentLoaded', function() {
 }
 </style>
 <script src="{{ url_for('static', filename='js/perfil-global.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/encabezado.js') }}" defer></script>
 
 </body>
 </html>

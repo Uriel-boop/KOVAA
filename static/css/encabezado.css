@@ -1,0 +1,381 @@
+/* =========================================
+   KOVA - ENCABEZADO GLOBAL RESPONSIVE
+========================================= */
+
+.kova-header {
+    --kh-turquesa: #008BA3;
+    --kh-turquesa-hover: #006F82;
+    --kh-rosa: #F25487;
+    --kh-rosa-hover: #D83C6F;
+    --kh-azul: #0E2A47;
+    --kh-azul-claro: #DFF0F4;
+    --kh-blanco: #FFFFFF;
+    --kh-borde: #CBD5E1;
+
+    width: 100%;
+    background: var(--kh-blanco);
+    border-bottom: 1px solid var(--kh-borde);
+    box-shadow: 0 3px 12px rgba(14, 42, 71, 0.06);
+    font-family: inherit;
+}
+
+.kova-header,
+.kova-header * {
+    box-sizing: border-box;
+}
+
+/* FILA SUPERIOR */
+
+.kova-header-superior {
+    max-width: 1440px;
+    margin: 0 auto;
+    padding: 14px 24px;
+
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+}
+
+/* LOGOTIPO */
+
+.kova-header-logo {
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+}
+
+.kova-header-logo img {
+    display: block;
+    height: 55px;
+    width: auto;
+    max-width: 150px;
+    object-fit: contain;
+    border-radius: 6px;
+}
+
+/* BUSCADOR */
+
+.kova-header-busqueda {
+    flex: 1;
+    min-width: 0;
+    max-width: 650px;
+}
+
+.kova-header-busqueda input {
+    display: block;
+    width: 100%;
+    height: 44px;
+    margin: 0;
+    padding: 10px 18px;
+
+    border: 1px solid var(--kh-borde);
+    border-radius: 24px;
+    background: #F8FAFC;
+
+    font-family: inherit;
+    font-size: 14px;
+    color: var(--kh-azul);
+}
+
+.kova-header-busqueda input:focus {
+    outline: 2px solid var(--kh-turquesa);
+    outline-offset: 2px;
+}
+
+/* ACCIONES DEL USUARIO */
+
+.kova-header-acciones {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-shrink: 0;
+}
+
+.kova-header-perfil,
+.kova-header-salir,
+.kova-header-menu,
+.kova-header-salir-movil {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+
+    min-height: 44px;
+    padding: 10px 16px;
+    border: none;
+    border-radius: 10px;
+
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 700;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.kova-header-perfil {
+    background: var(--kh-azul-claro);
+    color: var(--kh-azul);
+}
+
+.kova-header-perfil:hover {
+    background: var(--kh-turquesa);
+    color: white;
+}
+
+.kova-header-salir,
+.kova-header-salir-movil {
+    background: var(--kh-rosa);
+    color: var(--kh-azul);
+}
+
+.kova-header-salir:hover,
+.kova-header-salir-movil:hover {
+    background: var(--kh-rosa-hover);
+    color: white;
+}
+
+/* NAVEGACIÓN PRINCIPAL */
+
+.kova-header-nav {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 10px;
+
+    max-width: 1440px;
+    margin: 0 auto;
+    padding: 0 24px 14px;
+}
+
+.kova-header-nav a {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    min-height: 46px;
+    padding: 12px 8px;
+    border-radius: 10px;
+
+    background: var(--kh-azul-claro);
+    color: var(--kh-azul);
+
+    font-size: 14px;
+    font-weight: 700;
+    text-align: center;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+}
+
+.kova-header-nav a:hover {
+    background: var(--kh-turquesa);
+    color: white;
+}
+
+.kova-header-nav a.active {
+    background: var(--kh-rosa);
+    color: var(--kh-azul);
+}
+
+/* ELEMENTOS EXCLUSIVOS DE CELULAR */
+
+.kova-header-menu,
+.kova-header-salir-movil {
+    display: none;
+}
+
+/* =========================================
+   TABLETS Y CELULARES
+========================================= */
+
+@media (max-width: 900px) {
+
+    .kova-header-superior {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 12px;
+        padding: 12px 16px;
+    }
+
+    .kova-header-logo {
+        grid-column: 1;
+        grid-row: 1;
+    }
+
+    .kova-header-logo img {
+        height: 45px;
+        max-width: 120px;
+    }
+
+    .kova-header-acciones {
+        grid-column: 2;
+        grid-row: 1;
+        gap: 8px;
+    }
+
+    .kova-header-busqueda {
+        grid-column: 1 / -1;
+        grid-row: 2;
+        width: 100%;
+        max-width: none;
+    }
+
+    .kova-header-salir {
+        display: none;
+    }
+
+    .kova-header-menu {
+        display: inline-flex;
+        width: 44px;
+        height: 44px;
+        padding: 0;
+
+        background: var(--kh-azul-claro);
+        color: var(--kh-azul);
+        font-size: 23px;
+    }
+
+    .kova-header-nav {
+        display: none;
+        grid-template-columns: 1fr;
+        gap: 8px;
+        padding: 0 16px 16px;
+    }
+
+    .kova-header-nav.is-open {
+        display: grid;
+    }
+
+    .kova-header-nav a {
+        justify-content: flex-start;
+        padding: 13px 16px;
+        text-align: left;
+    }
+
+    .kova-header-salir-movil {
+        display: inline-flex;
+        width: 100%;
+    }
+}
+
+/* CELULARES PEQUEÑOS */
+
+@media (max-width: 480px) {
+
+    .kova-header-superior {
+        padding: 10px 12px;
+        gap: 10px;
+    }
+
+    .kova-header-logo img {
+        height: 40px;
+        max-width: 100px;
+    }
+
+    .kova-header-perfil {
+        padding: 8px 10px;
+        font-size: 12px;
+    }
+
+    .kova-header-busqueda input {
+        font-size: 16px;
+    }
+
+    .kova-header-nav {
+        padding: 0 12px 12px;
+    }
+}
+
+/* ACCESIBILIDAD */
+
+.kova-header a:focus-visible,
+.kova-header button:focus-visible {
+    outline: 2px solid var(--kh-turquesa);
+    outline-offset: 3px;
+}
+
+/* =========================================
+   KOVA - IDENTIFICADOR DEL MÓDULO
+========================================= */
+
+.kova-header-marca {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+    flex-shrink: 0;
+}
+
+.kova-header-etiqueta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+
+    padding: 7px 14px;
+    border-radius: 30px;
+
+    background: #FDECF0;
+    color: #F25487;
+
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+/* TEXTO BLANCO EN MÓDULO ACTIVO */
+
+.kova-header-nav a.active {
+    color: #FFFFFF;
+    box-shadow: 0 4px 10px rgba(242, 84, 135, 0.25);
+}
+
+/* TABLETS Y CELULARES */
+
+@media (max-width: 900px) {
+
+    .kova-header-marca {
+        grid-column: 1;
+        grid-row: 1;
+        gap: 8px;
+    }
+
+    .kova-header-etiqueta {
+        font-size: 10px;
+        padding: 6px 10px;
+        white-space: normal;
+        text-align: center;
+        line-height: 1.3;
+    }
+
+}
+
+/* CELULARES PEQUEÑOS */
+
+@media (max-width: 480px) {
+
+    .kova-header-marca {
+        gap: 6px;
+    }
+
+    .kova-header-etiqueta {
+        font-size: 9px;
+        padding: 5px 8px;
+        letter-spacing: 0;
+    }
+
+    .kova-header-perfil {
+        width: 40px;
+        padding: 8px;
+    }
+
+    .kova-header-perfil span:last-child {
+        display: none;
+    }
+
+    .kova-header-logo img {
+        max-width: 55px;
+        height: 40px;
+    }
+
+}

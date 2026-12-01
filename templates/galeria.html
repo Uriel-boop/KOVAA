@@ -141,31 +141,247 @@
         .form-group { margin-bottom: 14px; }
         .form-group label { display: block; font-size: 0.85rem; font-weight: 700; margin-bottom: 5px; color: var(--primary-text); }
         .form-group select, .form-group input { width: 100%; padding: 9px; border: 1px solid var(--border-color); border-radius: 8px; font-size: 0.88rem; }
+        
+        /* =========================================
+   ADAPTACIÓN RESPONSIVE - GALERÍA KOVA
+   ========================================= */
+
+.galeria-container {
+    width: 100%;
+    min-width: 0;
+}
+
+.efecto-card,
+.resultado-card {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.selector-mascota-box {
+    gap: 15px;
+    flex-wrap: wrap;
+}
+
+.selector-mascota-box select {
+    max-width: 100%;
+}
+
+.modal {
+    padding: 15px;
+    overflow-y: auto;
+}
+
+.modal-content {
+    max-height: 90vh;
+    max-height: 90dvh;
+    overflow-y: auto;
+}
+
+.modal-header {
+    gap: 12px;
+}
+
+.modal-header h3 {
+    overflow-wrap: anywhere;
+}
+
+.close-btn {
+    flex-shrink: 0;
+}
+
+#visor-media-container img,
+#visor-media-container video {
+    max-width: 100%;
+    object-fit: contain;
+}
+
+.form-group input,
+.form-group select {
+    min-width: 0;
+    max-width: 100%;
+}
+
+/* TABLETS */
+
+@media (max-width: 1024px) {
+
+    .galeria-container {
+        padding: 20px;
+    }
+
+    .efectos-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 15px;
+    }
+
+    .grid-resultados {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 15px;
+    }
+}
+
+/* CELULARES */
+
+@media (max-width: 768px) {
+
+    body {
+        padding: 10px;
+    }
+
+    .galeria-container {
+        padding: 16px;
+        border-radius: 14px;
+    }
+
+    .seccion-titulo {
+        font-size: 1.2rem;
+        line-height: 1.4;
+    }
+
+    .seccion-subtitulo {
+        font-size: 0.85rem;
+        line-height: 1.5;
+        margin-bottom: 18px;
+    }
+
+    .selector-mascota-box {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 10px;
+        padding: 14px;
+        margin-bottom: 18px;
+    }
+
+    .selector-mascota-box select {
+        width: 100%;
+        min-height: 44px;
+    }
+
+    .efectos-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+        margin-bottom: 25px;
+    }
+
+    .efecto-img-top {
+        height: 120px;
+    }
+
+    .efecto-body {
+        padding: 12px;
+    }
+
+    .efecto-title {
+        font-size: 0.88rem;
+        line-height: 1.4;
+    }
+
+    .efecto-desc {
+        font-size: 0.78rem;
+        line-height: 1.5;
+    }
+
+    .btn-efecto {
+        min-height: 44px;
+        padding: 10px;
+        white-space: normal;
+    }
+
+    .grid-resultados {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+    }
+
+    .resultado-card img,
+    .resultado-card video {
+        height: 130px;
+    }
+
+    .mis-creaciones {
+        margin-top: 20px;
+        padding-top: 18px;
+    }
+
+    .modal-content {
+        width: 100%;
+        padding: 18px;
+        border-radius: 14px;
+    }
+
+    .form-group input,
+    .form-group select {
+        font-size: 16px;
+        min-height: 44px;
+    }
+
+    .close-btn {
+        min-width: 44px;
+        min-height: 44px;
+    }
+}
+
+/* CELULARES PEQUEÑOS */
+
+@media (max-width: 480px) {
+
+    .galeria-container {
+        padding: 12px;
+    }
+
+    .efectos-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .efecto-img-top {
+        height: 160px;
+    }
+
+    .grid-resultados {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+    }
+
+    .resultado-card img,
+    .resultado-card video {
+        height: 110px;
+    }
+
+    .resultado-info {
+        padding: 8px;
+    }
+
+    .modal-content {
+        padding: 15px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+    .efecto-card,
+    .resultado-card {
+        transition: none;
+    }
+
+    .efecto-card:hover,
+    .resultado-card:hover {
+        transform: none;
+    }
+}
     </style>
     <!-- Estilos de ambientación mensual KOVA -->
     <link rel="stylesheet" href="{{ url_for('static', filename='css/temporadas.css', v='20261116-2') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/responsive.css', v='3') }}">
     <link rel="stylesheet"
       href="{{ url_for('static', filename='css/perfil-global.css') }}">
-
+      <!-- Encabezado global KOVA -->
+    <link rel="stylesheet"
+        href="{{ url_for('static', filename='css/encabezado.css') }}">
 
 </head>
 <body>
 
-    <header class="topbar">
-        <div class="brand-container">
-            <img src="static/img/LOGO_KOVA.png" alt="Logo KOVA" style="height: 48px;">
-            <span class="brand-badge">GALERÍA DE EFECTOS</span>
-        </div>
-        <div class="search-wrapper">
-            <input type="text" class="search-bar" placeholder="Buscar por nombre, tutor, chip...">
-        </div>
-        <div class="header-actions">
-            <button onclick="cerrarSesion()" class="btn-logout">Cerrar Sesión</button>
-        </div>
-    </header>
-
-    <div id="navbar-container"></div>
+    <!-- Encabezado global KOVA -->
+    {% include 'componentes/encabezado.html' %}
 
     <main class="galeria-container">
         <h1 class="seccion-titulo">Editor de fotos con IA para tu familiar</h1>
@@ -323,15 +539,6 @@
         let mascotaIdActual = null;
 
         document.addEventListener('DOMContentLoaded', function() {
-            document.getElementById('navbar-container').innerHTML = `
-                <nav class="main-navigation">
-                    <a href="/usuarios" class="nav-btn">Expediente 360°</a>
-                    <a href="/mapa" class="nav-btn">Mapa & Geocercas</a>
-                    <a href="/galeria" class="nav-btn active">Galería de Efectos</a>
-                    <a href="/catalogo" class="nav-btn">Productos y Servicios</a>
-                    <a href="/suscripciones" class="nav-btn">Suscripciones</a>
-                </nav>
-            `;
             cargarMascotasUsuario();
         });
 
@@ -428,7 +635,7 @@
             formData.append('efecto', efectoSeleccionadoKey);
             formData.append('descripcion', efectoDescripcionTexto); // Enviar descripción a la BD
 
-            fetch('	/api/subir_y_procesar_ia', {
+            fetch('/api/subir_y_procesar_ia', {
                 method: 'POST',
                 body: formData
             })
@@ -546,6 +753,7 @@
     <!-- Animaciones y festividades de KOVA -->
     <script src="{{ url_for('static', filename='js/temporadas.js', v='20261116-2') }}" defer></script>
     <script src="{{ url_for('static', filename='js/perfil-global.js') }}" defer></script>
-    
+    <!-- Funcionamiento del encabezado global KOVA -->
+    <script src="{{ url_for('static', filename='js/encabezado.js') }}" defer></script>
 </body>
 </html>

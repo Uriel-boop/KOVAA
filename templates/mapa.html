@@ -392,29 +392,12 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/temporadas.css', v='20261116-2') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/responsive.css', v='1') }}">
     <link rel="stylesheet"
-      href="{{ url_for('static', filename='css/perfil-global.css') }}">
-
+      href="{{ url_for('static', filename='css/encabezado.css') }}">
 
 </head>
 <body>
 
-    <!-- Header Topbar -->
-    <header class="topbar">
-        <div class="brand-container">
-            <img src="static/img/LOGO_KOVA.png" alt="Logo KOVA" style="height: 48px; width: auto; border-radius: 6px;">
-            <span class="brand-badge">MAPA SATELITAL IoT</span>
-        </div>
-
-        <div class="search-wrapper">
-            <input type="text" class="search-bar" placeholder="Buscar por nombre, tutor, chip, o token NFC...">
-        </div>
-        <div class="header-actions">
-            <button onclick="cerrarSesion()" class="btn-logout">Cerrar Sesión</button>
-        </div>
-    </header>
-
-    <!-- Navegación Dinámica -->
-    <div id="navbar-container"></div>
+    {% include 'componentes/encabezado.html' %}
 
     <main class="main-card">
         <h1 style="font-size: 1.4rem; font-weight: 800; color: var(--primary-text); margin-bottom: 4px;">Mapa & Geocercas IoT</h1>
@@ -504,17 +487,7 @@ let mascotaInfo = { nombre: "Mascota", tutor: "Tutor", tel: "N/A", token: "N/A" 
 let estaFueraDeZona = false;
 
 document.addEventListener('DOMContentLoaded', function() {
-    // Cargar barra de navegación unificada
-    const currentPage = window.location.pathname.split('/').filter(Boolean).pop() || 'mapa';
-    document.getElementById('navbar-container').innerHTML = `
-        <nav class="main-navigation">            
-            <a href="/usuarios" class="nav-btn ${currentPage === 'usuarios' ? 'active' : ''}">Expediente 360°</a>
-            <a href="/mapa" class="nav-btn ${currentPage === 'mapa' ? 'active' : ''}">Mapa & Geocercas</a>
-            <a href="/galeria" class="nav-btn ${currentPage === 'galeria' ? 'active' : ''}">Galería de Efectos</a>
-            <a href="/catalogo" class="nav-btn ${currentPage === 'catalogo' ? 'active' : ''}">Productos y Servicios</a>
-            <a href="/suscripciones" class="nav-btn ${currentPage === 'suscripciones' ? 'active' : ''}">Suscripciones</a>
-        </nav>
-    `;
+    
 
     // Inicializar Mapa base
     inicializarMapaSatelital();
@@ -734,6 +707,7 @@ function cerrarSesion() {
     <!-- Animaciones y festividades de KOVA -->
     <script src="{{ url_for('static', filename='js/temporadas.js', v='20261116-2') }}" defer></script>
     <script src="{{ url_for('static', filename='js/perfil-global.js') }}" defer></script>
-    
+<script src="{{ url_for('static', filename='js/encabezado.js') }}"></script>
+
 </body>
 </html>
