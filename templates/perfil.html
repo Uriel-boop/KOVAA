@@ -28,8 +28,8 @@
 
         body {
             margin: 0;
-            background: var(--fondo);
-            color: var(--texto);
+            background: var(--bg-gradient-turq);
+            color: var(--body-text);
             font-family: Arial, sans-serif;
         }
 
@@ -40,7 +40,7 @@
         }
 
         .cabecera {
-            background: var(--vino);
+            background: var(--primary-accent);
             color: white;
             border-radius: 20px;
             padding: 28px;
@@ -988,6 +988,312 @@ button:hover,
     }
 }
 
+/* ==========================================
+   KOVA - AJUSTES DEL PERFIL INDEPENDIENTE
+========================================== */
+
+body {
+    background: var(--bg-gradient-turq);
+    color: var(--body-text);
+}
+
+.perfil-navbar {
+    background: var(--white-pure);
+    border-bottom: 1px solid var(--border-color);
+}
+
+.perfil-logo-imagen {
+    display: block;
+    height: 48px;
+    width: auto;
+    max-width: 130px;
+    object-fit: contain;
+    border-radius: 6px;
+}
+
+.perfil-subtitulo {
+    background: var(--soft-pink);
+    color: var(--brand-identity);
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.contenedor {
+    width: 100%;
+    max-width: 1100px;
+    min-width: 0;
+    margin: 24px auto;
+    padding: 0 18px;
+}
+
+.cabecera {
+    background: linear-gradient(
+        115deg,
+        var(--soft-pink),
+        var(--bg-gradient-turq)
+    );
+
+    color: var(--primary-text);
+}
+
+.cabecera h1 {
+    color: var(--primary-text);
+    overflow-wrap: anywhere;
+}
+
+.cabecera p {
+    color: var(--body-text);
+    overflow-wrap: anywhere;
+}
+
+.tarjeta {
+    background: var(--white-pure);
+    border: 1px solid var(--border-color);
+    min-width: 0;
+}
+
+.tarjeta h2 {
+    color: var(--primary-text);
+}
+
+.campos > div {
+    min-width: 0;
+}
+
+.campos input {
+    min-width: 0;
+    min-height: 44px;
+    border-color: var(--border-color);
+    color: var(--primary-text);
+}
+
+.campos input[readonly] {
+    background: #F1F5F9;
+}
+
+#guardar {
+    background: var(--primary-accent);
+    min-height: 44px;
+}
+
+#guardar:hover {
+    background: var(--primary-accent-hover);
+}
+
+/* TABLETS */
+
+@media (max-width: 1024px) {
+
+    .contenedor {
+        padding: 0 16px;
+    }
+
+}
+
+/* CELULARES */
+
+@media (max-width: 768px) {
+
+    .perfil-logo-imagen {
+        height: 42px;
+    }
+
+    .perfil-marca {
+        justify-content: center;
+    }
+
+    .contenedor {
+        margin: 16px auto;
+        padding: 0 12px;
+    }
+
+    .cabecera {
+        flex-direction: column;
+        text-align: center;
+        padding: 24px 16px;
+    }
+
+    .cabecera h1 {
+        font-size: 22px;
+    }
+
+    .tarjeta {
+        padding: 18px;
+    }
+
+    .campos {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .campos input {
+        font-size: 16px;
+    }
+
+    #guardar {
+        width: 100%;
+    }
+
+}
+
+@media (max-width: 380px) {
+
+    .contenedor {
+        padding: 0 8px;
+    }
+
+    .tarjeta {
+        padding: 14px;
+    }
+
+    .cabecera h1 {
+        font-size: 20px;
+    }
+
+}
+
+/* ==========================================
+   KOVA - HISTORIAL DE PRODUCTOS COMPRADOS
+========================================== */
+
+#seccionProductosComprados[hidden] {
+    display: none !important;
+}
+
+.compras-grid {
+    display: grid;
+
+    grid-template-columns:
+        repeat(2, minmax(0, 1fr));
+
+    gap: 18px;
+}
+
+.compra-tarjeta {
+    display: flex;
+    align-items: flex-start;
+    gap: 15px;
+
+    min-width: 0;
+    padding: 15px;
+
+    background: var(--white-pure);
+    border: 1px solid var(--border-color);
+    border-radius: 16px;
+
+    transition: box-shadow .2s ease;
+}
+
+.compra-tarjeta:hover {
+    box-shadow: 0 5px 15px rgba(14, 42, 71, .08);
+}
+
+.compra-foto {
+    width: 115px;
+    height: 115px;
+    flex-shrink: 0;
+
+    object-fit: contain;
+    border-radius: 12px;
+
+    background: var(--bg-gradient-turq);
+}
+
+.compra-sin-foto {
+    display: grid;
+    place-items: center;
+
+    width: 115px;
+    height: 115px;
+    flex-shrink: 0;
+
+    background: var(--bg-gradient-turq);
+    border-radius: 12px;
+
+    font-size: 35px;
+}
+
+.compra-informacion {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.compra-informacion h3 {
+    margin: 0 0 10px;
+    font-size: 17px;
+    color: var(--primary-text);
+}
+
+.compra-informacion p {
+    margin: 7px 0;
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--body-text);
+}
+
+.compra-precio {
+    color: var(--primary-accent) !important;
+    font-size: 19px !important;
+    font-weight: 700;
+}
+
+.compra-estado {
+    display: inline-block;
+
+    margin-top: 8px;
+    padding: 6px 10px;
+
+    background: var(--nav-bg-inactive);
+    color: var(--primary-text);
+
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+/* TABLETS */
+
+@media (max-width: 1024px) {
+
+    .compras-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+}
+
+/* CELULARES */
+
+@media (max-width: 768px) {
+
+    .compra-tarjeta {
+        padding: 12px;
+        gap: 12px;
+    }
+
+    .compra-foto,
+    .compra-sin-foto {
+        width: 90px;
+        height: 90px;
+    }
+
+    .compra-informacion h3 {
+        font-size: 15px;
+    }
+
+}
+
+/* CELULARES PEQUEÑOS */
+
+@media (max-width: 360px) {
+
+    .compra-foto,
+    .compra-sin-foto {
+        width: 70px;
+        height: 70px;
+    }
+
+}
+
     </style>
     <link rel="stylesheet"
       href="{{ url_for('static', filename='css/temporadas.css', v='20261201-1') }}">
@@ -995,24 +1301,43 @@ button:hover,
 </head>
 
 <body>
+    <!-- ENCABEZADO INDEPENDIENTE DE MI PERFIL -->
+
     <header class="perfil-navbar">
+
         <a href="/" class="perfil-marca">
-            <img src="static/img/LOGO_KOVA.png" alt="Logo KOVA" style="height: 48px; width: auto; border-radius: 6px;">
-            <span class="perfil-subtitulo">Mi perfil</span>
+
+            <img
+                src="{{ url_for('static', filename='img/LOGO_KOVA.png') }}"
+                alt="Logo KOVA"
+                class="perfil-logo-imagen">
+
+            <span class="perfil-subtitulo">
+                MI PERFIL
+            </span>
+
         </a>
 
         <nav class="perfil-nav-acciones">
-            <a href="/usuarios" id="volver"
+
+            <a href="/usuarios"
+            id="volver"
             class="perfil-nav-boton">
+
                 Volver a KOVA
+
             </a>
 
             <button type="button"
                     id="cerrarSesion"
                     class="perfil-nav-boton perfil-salir">
+
                 Cerrar sesión
+
             </button>
+
         </nav>
+
     </header>
 
     <main class="contenedor">
@@ -1092,12 +1417,12 @@ button:hover,
                     </h2>
 
                     <p class="descripcion" id="descripcionActivos">
-                        Mascotas registradas en mi cuenta KOVA.
+                        Integrantes registrad@s en mi cuenta KOVA.
                     </p>
                 </div>
 
                 <span id="totalMascotas" class="contador-mascotas">
-                    0 mascotas
+                    0 Integrantes
                 </span>
             </div>
 
@@ -1105,7 +1430,40 @@ button:hover,
                 <p>Cargando información...</p>
             </div>
         </section>
+        <!-- ======================================
+            MIS PRODUCTOS COMPRADOS
+        ======================================= -->
 
+        <section class="tarjeta"
+                id="seccionProductosComprados"
+                hidden>
+
+            <div class="mascotas-encabezado">
+
+                <div>
+
+                    <h2>Mis productos</h2>
+
+                    <p class="descripcion">
+                        Productos adquiridos en mi cuenta KOVA.
+                    </p>
+
+                </div>
+
+                <span id="totalProductosComprados"
+                    class="contador-mascotas">
+
+                    0 productos
+
+                </span>
+
+            </div>
+
+            <div id="listaProductosComprados"
+                class="compras-grid">
+            </div>
+
+        </section>
 
     </main>
 
@@ -1268,7 +1626,7 @@ button:hover,
                 document.getElementById('totalMascotas').textContent =
                     mascotas.length === 1
                         ? '1 mascota'
-                        : `${mascotas.length} mascotas`;
+                        : `${mascotas.length} integrantess`;
 
                 contenedor.replaceChildren();
 
@@ -1792,7 +2150,7 @@ const esBase64 =
                         'Mis integrantes de la familia';
 
                     obtener('descripcionActivos').textContent =
-                        'Mascotas registradas en mi cuenta KOVA.';
+                        'Integrantes registrad@s en mi cuenta KOVA.';
 
                     await cargarMascotasPerfil();
                 }
@@ -1953,6 +2311,6 @@ const esBase64 =
     });
     </script>
     <script src="{{ url_for('static', filename='js/temporadas.js', v='20261201-1') }}" defer></script>
-    
+
 </body>
 </html>
