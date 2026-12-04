@@ -423,7 +423,8 @@
                         <span>Subtotal:</span> <span id="resumen-subtotal">$0.00 MXN</span>
                     </div>
                     <div style="display: flex; justify-content: space-between; font-size: 0.9rem; margin-bottom: 10px;">
-                        <span>IVA (16%):</span> <span id="resumen-iva">$0.00 MXN</span>
+                        <span>IVA aplicable:</span>
+                        <span id="resumen-iva">$0.00 MXN</span>
                     </div>
                     <hr style="border:0; border-top:1px solid #ddd; margin-bottom: 10px;">
                     <div style="display: flex; justify-content: space-between; font-weight: 800; font-size: 1.1rem; color: var(--brand-identity); margin-bottom: 15px;">
@@ -476,6 +477,17 @@
                     <strong>Total a pagar</strong>
                     <strong id="paypal-total">--</strong>
                 </div>
+
+
+                <div id="paypal-desglose-iva"
+                    style="margin-top:12px;
+                            padding:10px;
+                            background:white;
+                            border-radius:8px;
+                            font-size:0.85rem;
+                            color:#4A5568;">
+                </div>
+
 
             </div>
 
@@ -663,13 +675,91 @@
             document.getElementById('lista-articulos-carrito').innerHTML = listaHtml;
             document.getElementById('resumen-cant-prod').textContent = totalItems;
             document.getElementById('resumen-subtotal').textContent = `$${subtotal.toFixed(2)} MXN`;
-            document.getElementById(
-                'resumen-iva'
-            ).textContent = 'Se calcula al pagar';
+            
+            let ivaEstimado = 0;
+            let impuestoPendiente = false;
 
-            document.getElementById(
-                'resumen-total'
-            ).textContent = 'Pendiente de cotización';
+            carrito.forEach(item => {
+
+                const tasa = Number(item.tasa_iva);
+
+                const tratamiento = item.tratamiento_iva;
+
+                const configuracionValida =
+                    item.tasa_iva !== null &&
+                    item.tasa_iva !== undefined &&
+                    (
+                        (
+                            tratamiento === 'gravado' &&
+                            tasa === 0.16
+                        ) ||
+                        (
+                            tratamiento === 'tasa_cero' &&
+                            tasa === 0
+                        ) ||
+                        (
+                            tratamiento === 'exento' &&
+                            tasa === 0
+                        )
+                    );
+
+                if (!configuracionValida) {
+
+                    impuestoPendiente = true;
+                    return;
+
+                }
+
+                const subtotalProducto =
+                    Number(item.precio) *
+                    Number(item.cantidad);
+
+                const ivaProducto =
+                    Math.round(
+                        subtotalProducto * tasa * 100
+                    ) / 100;
+
+                ivaEstimado += ivaProducto;
+
+            });
+
+            const formatoMXN = new Intl.NumberFormat(
+                'es-MX',
+                {
+                    style: 'currency',
+                    currency: 'MXN'
+                }
+            );
+
+            if (impuestoPendiente) {
+
+                document.getElementById(
+                    'resumen-iva'
+                ).textContent =
+                    'Pendiente de configurar';
+
+                document.getElementById(
+                    'resumen-total'
+                ).textContent =
+                    'Pendiente de cotización';
+
+            } else {
+
+                document.getElementById(
+                    'resumen-iva'
+                ).textContent =
+                    formatoMXN.format(ivaEstimado) +
+                    ' MXN';
+
+                document.getElementById(
+                    'resumen-total'
+                ).textContent =
+                    formatoMXN.format(
+                        subtotal + ivaEstimado
+                    ) + ' MXN';
+
+            }
+
         }
 
         function cambiarCantidad(index, delta) {
@@ -964,6 +1054,57 @@ async function procederPago() {
             'paypal-total'
         ).textContent =
             '$' + paypalCotizacion.total + ' MXN';
+
+        
+        const desgloseIVA = document.getElementById(
+            'paypal-desglose-iva'
+        );
+
+        desgloseIVA.replaceChildren();
+
+        const tituloIVA = document.createElement('strong');
+
+        tituloIVA.textContent = 'Desglose de impuestos';
+
+        desgloseIVA.appendChild(tituloIVA);
+
+        paypalCotizacion.productos.forEach(producto => {
+
+            const fila = document.createElement('div');
+
+            fila.style.marginTop = '8px';
+
+            let etiquetaIVA;
+
+            if (
+                producto.tratamiento_iva === 'exento'
+            ) {
+
+                etiquetaIVA = 'Exento de IVA';
+
+            } else {
+
+                etiquetaIVA =
+                    'IVA ' +
+                    (
+                        Number(producto.tasa_iva) * 100
+                    ).toFixed(0) +
+                    '%';
+
+            }
+
+            fila.textContent =
+                producto.nombre_producto +
+                ' — ' +
+                etiquetaIVA +
+                ': $' +
+                Number(producto.iva).toFixed(2) +
+                ' MXN';
+
+            desgloseIVA.appendChild(fila);
+
+        });
+
 
         const configuracion = await paypalPeticion(
             '/api/paypal/configuracion'

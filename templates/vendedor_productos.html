@@ -83,10 +83,38 @@
                     <textarea id="descripcion" name="descripcion" rows="3" required placeholder="Detalles, caducidad, etc."></textarea>
                 </div>
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                    
                     <div class="form-group">
-                        <label>Precio (MXN)</label>
-                        <input type="number" step="0.01" id="precio" name="precio" required>
+                        <label>Precio antes de IVA (MXN)</label>
+                        <input type="number"
+                            step="0.01"
+                            min="0.01"
+                            id="precio"
+                            name="precio"
+                            required>
                     </div>
+
+                    <div class="form-group">
+                        <label for="tratamiento_iva">Impuesto aplicable</label>
+
+                        <select id="tratamiento_iva"
+                                name="tratamiento_iva"
+                                required
+                                style="width:100%; padding:12px; border:1px solid var(--border-color); border-radius:8px; background:white;">
+
+                            <option value="">Selecciona el IVA</option>
+                            <option value="16">IVA del 16 %</option>
+                            <option value="0">IVA del 0 %</option>
+                            <option value="exento">Exento de IVA</option>
+
+                        </select>
+
+                        <small style="color:#64748b;">
+                            Selecciona el tratamiento fiscal correspondiente
+                            al producto.
+                        </small>
+                    </div>
+
                     <div class="form-group">
                         <label>Cantidad (Stock)</label>
                         <input type="number" id="cantidad" name="cantidad" required>
@@ -133,10 +161,41 @@
                     <textarea id="edit_descripcion" name="descripcion" rows="3" required></textarea>
                 </div>
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
-                    <div class="form-group">
-                        <label>Precio (MXN)</label>
-                        <input type="number" step="0.01" id="edit_precio" name="precio" required>
-                    </div>
+                    
+                <div class="form-group">
+                    <label>Precio antes de IVA (MXN)</label>
+
+                    <input type="number"
+                        step="0.01"
+                        min="0.01"
+                        id="edit_precio"
+                        name="precio"
+                        required>
+                </div>
+
+                <div class="form-group">
+                    <label for="edit_tratamiento_iva">
+                        Impuesto aplicable
+                    </label>
+
+                    <select id="edit_tratamiento_iva"
+                            name="tratamiento_iva"
+                            required
+                            style="width:100%; padding:12px; border:1px solid var(--border-color); border-radius:8px; background:white;">
+
+                        <option value="">Selecciona el IVA</option>
+                        <option value="16">IVA del 16 %</option>
+                        <option value="0">IVA del 0 %</option>
+                        <option value="exento">Exento de IVA</option>
+
+                    </select>
+
+                    <small style="color:#64748b;">
+                        El impuesto se calculará automáticamente
+                        durante la compra.
+                    </small>
+                </div>
+
                     <div class="form-group">
                         <label>Cantidad (Stock)</label>
                         <input type="number" id="edit_cantidad" name="cantidad" required>
@@ -309,7 +368,29 @@
                 <div style="display:flex; justify-content:space-between; align-items:flex-start; border-bottom:1px solid var(--border-color); padding-bottom:15px; margin-bottom:15px;">
                     <div>
                         <h2 style="margin:0; color:var(--primary-accent);">${prod.nombre_producto}</h2>
-                        <h3 style="margin:5px 0 0 0; color:var(--brand-identity);">$${prod.precio} MXN</h3>
+                        
+                        <h3 style="margin:5px 0 0 0; color:var(--brand-identity);">
+                            $${Number(prod.precio).toFixed(2)} MXN
+                        </h3>
+
+                        <p style="font-size:0.85rem; color:#64748b; margin-top:5px;">
+                            Precio antes de impuestos
+                        </p>
+
+                        <p style="font-size:0.85rem; color:#008BA3; font-weight:bold;">
+                            ${
+                                prod.tasa_iva == null
+                                ? 'IVA pendiente de configurar'
+                                : prod.tratamiento_iva === 'exento'
+                                ? 'Exento de IVA'
+                                : prod.tratamiento_iva === 'tasa_cero'
+                                ? 'IVA del 0 %'
+                                : prod.tratamiento_iva === 'gravado'
+                                ? 'IVA del ' + (Number(prod.tasa_iva) * 100).toFixed(0) + ' %'
+                                : 'IVA pendiente de configurar'
+                            }
+                        </p>
+
                     </div>
                     <div style="display:flex; gap:10px;">
                         <button class="btn-logout" style="background:#17a2b8; color:white; border:none; padding:8px 12px;" onclick='abrirEditar(${prod.id_producto || prod.id})'>✎ Editar</button>
@@ -340,6 +421,41 @@
             document.getElementById('edit_nombre').value = p.nombre_producto;
             document.getElementById('edit_descripcion').value = p.descripcion;
             document.getElementById('edit_precio').value = p.precio;
+            document.getElementById('edit_precio').value = p.precio;
+
+            let impuestoSeleccionado = '';
+
+            if (
+                p.tasa_iva !== null &&
+                p.tasa_iva !== undefined
+            ) {
+
+                const tasa = Number(p.tasa_iva);
+
+                if (
+                    p.tratamiento_iva === 'gravado' &&
+                    tasa === 0.16
+                ) {
+                    impuestoSeleccionado = '16';
+
+                } else if (
+                    p.tratamiento_iva === 'exento' &&
+                    tasa === 0
+                ) {
+                    impuestoSeleccionado = 'exento';
+
+                } else if (
+                    p.tratamiento_iva === 'tasa_cero' &&
+                    tasa === 0
+                ) {
+                    impuestoSeleccionado = '0';
+                }
+            }
+
+            document.getElementById(
+                'edit_tratamiento_iva'
+            ).value = impuestoSeleccionado;
+
             document.getElementById('edit_cantidad').value = p.cantidad || p.stock;
             document.getElementById('edit_nombre_proveedor').value = p.nombre_proveedor || '';
             document.getElementById('edit_contacto_proveedor').value = p.contacto_proveedor || '';

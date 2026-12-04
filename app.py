@@ -1015,6 +1015,39 @@ def editar_mascota(id_mascota):
         print("Error en /api/editar_mascota:", str(e))
         return jsonify({"status": "error", "message": str(e)}), 500
 
+
+
+# ============================================================
+# KOVA - CONFIGURACION FISCAL DE PRODUCTOS
+# ============================================================
+
+def kova_validar_iva(valor):
+
+    tratamientos = {
+        '16': (
+            Decimal('0.1600'),
+            'gravado'
+        ),
+
+        '0': (
+            Decimal('0.0000'),
+            'tasa_cero'
+        ),
+
+        'exento': (
+            Decimal('0.0000'),
+            'exento'
+        )
+    }
+
+    if valor not in tratamientos:
+
+        raise ValueError(
+            'Selecciona un tratamiento de IVA válido.'
+        )
+
+    return tratamientos[valor]
+
 # -------------------------------------------------------------------
 # ENDPOINTS DE PRODUCTOS (VENDEDOR Y CATÁLOGO)
 # -------------------------------------------------------------------
@@ -1044,6 +1077,21 @@ def registrar_producto():
         nombre_proveedor = request.form.get('nombre_proveedor')
         contacto_proveedor = request.form.get('contacto_proveedor')
 
+
+        try:
+
+            tasa_iva, tratamiento_iva = kova_validar_iva(
+                request.form.get('tratamiento_iva')
+            )
+
+        except ValueError as error:
+
+            return jsonify({
+                "status": "error",
+                "message": str(error)
+            }), 400
+
+
         imgs = []
         for i in range(1, 6):
             file = request.files.get(f'imagen_{i}')
@@ -1057,16 +1105,49 @@ def registrar_producto():
 
         conn = get_db_connection()
         cursor = conn.cursor()
+        
         query = """
-            INSERT INTO productos_vendedor 
-            (id_vendedor, nombre_producto, descripcion, precio, cantidad, imagen_1, imagen_2, imagen_3, imagen_4, imagen_5, nombre_proveedor, contacto_proveedor)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            INSERT INTO productos_vendedor (
+                id_vendedor,
+                nombre_producto,
+                descripcion,
+                precio,
+                cantidad,
+                imagen_1,
+                imagen_2,
+                imagen_3,
+                imagen_4,
+                imagen_5,
+                nombre_proveedor,
+                contacto_proveedor,
+                tasa_iva,
+                tratamiento_iva
+            )
+            VALUES (
+                %s, %s, %s, %s,
+                %s, %s, %s, %s,
+                %s, %s, %s, %s,
+                %s, %s
+            )
         """
+
         cursor.execute(query, (
-            id_vendedor, nombre, descripcion, precio, cantidad, 
-            imgs[0], imgs[1], imgs[2], imgs[3], imgs[4], 
-            nombre_proveedor, contacto_proveedor
+            id_vendedor,
+            nombre,
+            descripcion,
+            precio,
+            cantidad,
+            imgs[0],
+            imgs[1],
+            imgs[2],
+            imgs[3],
+            imgs[4],
+            nombre_proveedor,
+            contacto_proveedor,
+            tasa_iva,
+            tratamiento_iva
         ))
+
         conn.commit()
         cursor.close()
         conn.close()
@@ -1132,6 +1213,21 @@ def actualizar_producto(id_producto):
         nombre_proveedor = request.form.get('nombre_proveedor')
         contacto_proveedor = request.form.get('contacto_proveedor')
 
+
+        try:
+
+            tasa_iva, tratamiento_iva = kova_validar_iva(
+                request.form.get('tratamiento_iva')
+            )
+
+        except ValueError as error:
+
+            return jsonify({
+                "status": "error",
+                "message": str(error)
+            }), 400
+
+
         conn = get_db_connection()
         cursor = conn.cursor()
 
@@ -1169,12 +1265,35 @@ def actualizar_producto(id_producto):
             }), 403
 
 
+        
         query = """
-            UPDATE productos_vendedor 
-            SET nombre_producto = %s, descripcion = %s, precio = %s, cantidad = %s, nombre_proveedor = %s, contacto_proveedor = %s
+            UPDATE productos_vendedor
+            SET
+                nombre_producto = %s,
+                descripcion = %s,
+                precio = %s,
+                cantidad = %s,
+                nombre_proveedor = %s,
+                contacto_proveedor = %s,
+                tasa_iva = %s,
+                tratamiento_iva = %s
             WHERE id_producto = %s
+            AND id_vendedor = %s
         """
-        cursor.execute(query, (nombre, descripcion, precio, cantidad, nombre_proveedor, contacto_proveedor, id_producto))
+
+        cursor.execute(query, (
+            nombre,
+            descripcion,
+            precio,
+            cantidad,
+            nombre_proveedor,
+            contacto_proveedor,
+            tasa_iva,
+            tratamiento_iva,
+            id_producto,
+            session['id_usuario']
+        ))
+
 
         for i in range(1, 6):
             file = request.files.get(f'imagen_{i}')
@@ -1332,6 +1451,7 @@ def paypal_calcular_carrito(cursor, cantidades):
 
         cantidad = cantidades[id_producto]
 
+        
         cursor.execute("""
             SELECT
                 id_producto,
@@ -1340,10 +1460,12 @@ def paypal_calcular_carrito(cursor, cantidades):
                 precio,
                 cantidad,
                 imagen_1,
-                tasa_iva
+                tasa_iva,
+                tratamiento_iva
             FROM productos_vendedor
             WHERE id_producto = %s
         """, (id_producto,))
+
 
         producto = cursor.fetchone()
 
@@ -1356,7 +1478,12 @@ def paypal_calcular_carrito(cursor, cantidades):
                 producto['nombre_producto']
             )
 
-        if producto['tasa_iva'] is None:
+        
+        if (
+            producto['tasa_iva'] is None
+            or producto['tratamiento_iva'] is None
+        ):
+
             raise ValueError(
                 'Impuesto pendiente de configurar para ' +
                 producto['nombre_producto']
@@ -1364,12 +1491,33 @@ def paypal_calcular_carrito(cursor, cantidades):
 
         tasa = Decimal(str(producto['tasa_iva']))
 
-        if tasa not in (
-            Decimal('0.00'),
-            Decimal('0.08'),
-            Decimal('0.16')
-        ):
-            raise ValueError('Tasa de IVA no válida.')
+        tratamiento = producto['tratamiento_iva']
+
+        combinaciones_validas = {
+            (
+                'gravado',
+                Decimal('0.16')
+            ),
+            (
+                'tasa_cero',
+                Decimal('0.00')
+            ),
+            (
+                'exento',
+                Decimal('0.00')
+            )
+        }
+
+        if (
+            tratamiento,
+            tasa
+        ) not in combinaciones_validas:
+
+            raise ValueError(
+                'Configuración fiscal no válida para ' +
+                producto['nombre_producto']
+            )
+
 
         precio = paypal_importe(producto['precio'])
 
@@ -1388,6 +1536,7 @@ def paypal_calcular_carrito(cursor, cantidades):
             'cantidad': cantidad,
             'precio_unitario': str(precio),
             'tasa_iva': str(tasa),
+            'tratamiento_iva': tratamiento,
             'subtotal': str(subtotal),
             'iva': str(iva),
             'total': str(total)
