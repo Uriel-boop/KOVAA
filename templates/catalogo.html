@@ -805,6 +805,7 @@ function cargarSDKPayPal(clientId) {
 }
 
 
+
 async function verificarCompraPendiente() {
 
     const orderId = localStorage.getItem(
@@ -840,13 +841,19 @@ async function verificarCompraPendiente() {
             );
 
             return false;
-
         }
 
         if (
             resultado.estado === 'RELEASED' ||
             resultado.estado === 'CANCELLED'
         ) {
+
+            localStorage.removeItem(
+                'kova_paypal_orden_pendiente'
+            );
+
+            return true;
+        }
 
         if (resultado.estado === 'CREATED') {
 
@@ -869,35 +876,26 @@ async function verificarCompraPendiente() {
             );
 
             return true;
-
-        }
-
-
-            localStorage.removeItem(
-                'kova_paypal_orden_pendiente'
-            );
-
-            return true;
-
         }
 
         alert(
-            'Tienes una orden pendiente. ' +
-            'Verifica su estado antes de realizar otro pago.'
+            'Tienes una orden pendiente de confirmación. ' +
+            'No realices otro pago todavía.'
         );
 
         return false;
 
     } catch (error) {
 
+        console.error('Error verificando PayPal:', error);
+
         alert(
-            'No fue posible verificar tu compra anterior.'
+            'No fue posible verificar tu compra anterior: ' +
+            error.message
         );
 
         return false;
-
     }
-
 }
 
 
