@@ -438,19 +438,77 @@
         </div>
     </div>
 
+    
     <!-- Modal Métodos de Pago -->
     <div id="modal-pago" class="modal-carrito">
-        <div class="carrito-contenido" style="display: block; max-width: 500px;">
-            <h3 style="color: var(--primary-accent); margin-bottom: 15px;">Selecciona método de pago</h3>
-            <div style="display: flex; flex-direction: column; gap: 10px; margin-bottom: 20px;">
-                <label style="padding: 10px; border: 1px solid var(--border-color); border-radius: 8px; cursor: pointer;"><input type="radio" name="metodo" checked> Tarjeta de Crédito / Débito</label>
-                <label style="padding: 10px; border: 1px solid var(--border-color); border-radius: 8px; cursor: pointer;"><input type="radio" name="metodo"> Transferencia Digital SPEI</label>
-                <label style="padding: 10px; border: 1px solid var(--border-color); border-radius: 8px; cursor: pointer;"><input type="radio" name="metodo"> Código de pago en Tienda Física (OXXO/Convenio)</label>
+
+        <div class="carrito-contenido"
+            style="display: block; max-width: 500px;">
+
+            <h3 style="color: var(--primary-accent);
+                    margin-bottom: 15px;">
+                Finalizar compra
+            </h3>
+
+            <div style="background: #EBF7FA;
+                        border-radius: 12px;
+                        padding: 15px;
+                        margin-bottom: 15px;">
+
+                <div style="display: flex;
+                            justify-content: space-between;">
+                    <span>Subtotal</span>
+                    <strong id="paypal-subtotal">--</strong>
+                </div>
+
+                <div style="display: flex;
+                            justify-content: space-between;
+                            margin-top: 10px;">
+                    <span>IVA aplicable</span>
+                    <strong id="paypal-iva">--</strong>
+                </div>
+
+                <hr style="margin: 12px 0;">
+
+                <div style="display: flex;
+                            justify-content: space-between;
+                            color: #0E2A47;">
+                    <strong>Total a pagar</strong>
+                    <strong id="paypal-total">--</strong>
+                </div>
+
             </div>
-            <button onclick="finalizarCompraExitosa()" class="btn-comprar">Confirmar y Pagar</button>
-            <button onclick="cerrarPago()" class="btn-comprar" style="background: #cbd5e1; color: #333; margin-top: 8px;">Regresar</button>
+
+            <p style="font-size: 0.85rem;
+                    color: #4A5568;
+                    margin-bottom: 15px;">
+                Los pagos se procesan de forma segura
+                mediante PayPal.
+            </p>
+
+            <div id="paypal-mensaje"
+                role="status"
+                style="font-size: 0.9rem;
+                        margin-bottom: 12px;">
+            </div>
+
+            <div id="paypal-button-container"></div>
+
+            <button
+                id="btn-regresar-pago"
+                type="button"
+                onclick="cerrarPago()"
+                class="btn-comprar"
+                style="background: #CBD5E1;
+                    color: #333;
+                    margin-top: 8px;">
+                Regresar
+            </button>
+
         </div>
+
     </div>
+
 
 
     <footer class="kova-footer">
@@ -540,14 +598,14 @@
 
             let itemEnCarrito = carrito.find(item => (item.id_producto === idProducto || item.id === idProducto));
             if(itemEnCarrito) {
-                if(itemEnCarrito.cantidad < (producto.cantidad || producto.stock)) {
+                if(itemEnCarrito.cantidad < (producto.cantidad ?? producto.stock ?? 0)) {
                     itemEnCarrito.cantidad += 1;
                 } else {
                     alert("No hay más stock disponible para agregar.");
                     return;
                 }
             } else {
-                if((producto.cantidad || producto.stock) > 0) {
+                if((producto.cantidad ?? producto.stock ?? 0) > 0) {
                     carrito.push({ ...producto, cantidad: 1 });
                 } else {
                     alert("Producto agotado.");
@@ -597,20 +655,23 @@
                 });
             }
 
-            let iva = subtotal * 0.16;
-            let total = subtotal + iva;
 
             document.getElementById('lista-articulos-carrito').innerHTML = listaHtml;
             document.getElementById('resumen-cant-prod').textContent = totalItems;
             document.getElementById('resumen-subtotal').textContent = `$${subtotal.toFixed(2)} MXN`;
-            document.getElementById('resumen-iva').textContent = `$${iva.toFixed(2)} MXN`;
-            document.getElementById('resumen-total').textContent = `$${total.toFixed(2)} MXN`;
+            document.getElementById(
+                'resumen-iva'
+            ).textContent = 'Se calcula al pagar';
+
+            document.getElementById(
+                'resumen-total'
+            ).textContent = 'Pendiente de cotización';
         }
 
         function cambiarCantidad(index, delta) {
             let item = carrito[index];
             let productoOriginal = productosDisponibles.find(p => (p.id_producto === item.id_producto || p.id === item.id));
-            let stockDisponible = productoOriginal.cantidad || productoOriginal.stock;
+            let stockDisponible = productoOriginal.cantidad ?? productoOriginal.stock ?? 0;
             
             let nuevaCantidad = item.cantidad + delta;
             if(nuevaCantidad > 0 && nuevaCantidad <= stockDisponible) {
@@ -628,36 +689,463 @@
 
         function abrirCarrito() { document.getElementById('modal-carrito').style.display = 'flex'; }
         function cerrarCarrito() { document.getElementById('modal-carrito').style.display = 'none'; }
-        function procederPago() {
-            if(carrito.length === 0) {
-                alert("El carrito está vacío.");
-                return;
-            }
-            cerrarCarrito();
-            document.getElementById('modal-pago').style.display = 'flex';
-        }
-        function cerrarPago() { document.getElementById('modal-pago').style.display = 'none'; }
+        
+let compraEnProceso = false;
+let paypalCotizacion = null;
+let paypalSDKPromise = null;
 
-        function finalizarCompraExitosa() {
-            carrito.forEach(item => {
-                for(let i=0; i<item.cantidad; i++) {
-                    fetch('/api/comprar_producto', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ id_producto: (item.id_producto || item.id) })
-                    });
-                }
+function obtenerProductosCarrito() {
+
+    return carrito.map(item => ({
+        id_producto: Number(
+            item.id_producto || item.id
+        ),
+        cantidad: Number(item.cantidad)
+    }));
+
+}
+
+async function paypalPeticion(url, datos = null) {
+
+    const opciones = {
+        credentials: 'same-origin',
+        cache: 'no-store'
+    };
+
+    if (datos !== null) {
+
+        opciones.method = 'POST';
+
+        opciones.headers = {
+            'Content-Type': 'application/json'
+        };
+
+        opciones.body = JSON.stringify(datos);
+
+    }
+
+    const respuesta = await fetch(url, opciones);
+    const resultado = await respuesta.json();
+
+    if (respuesta.status === 401) {
+
+        window.location.href = '/login';
+
+        throw new Error('Debes iniciar sesión.');
+
+    }
+
+    if (!respuesta.ok || !resultado.success) {
+
+        throw new Error(
+            resultado.message ||
+            'No fue posible completar la operación.'
+        );
+
+    }
+
+    return resultado;
+
+}
+
+
+function cargarSDKPayPal(clientId) {
+
+    if (window.paypal) {
+        return Promise.resolve();
+    }
+
+    if (paypalSDKPromise) {
+        return paypalSDKPromise;
+    }
+
+    paypalSDKPromise = new Promise(
+        (resolve, reject) => {
+
+            const script = document.createElement('script');
+
+            const parametros = new URLSearchParams({
+                'client-id': clientId,
+                currency: 'MXN',
+                intent: 'capture',
+                components: 'buttons'
             });
 
-            alert("¡Compra procesada y cobro realizado con éxito! Inventario actualizado.");
+            script.src =
+                'https://www.paypal.com/sdk/js?' +
+                parametros.toString();
+
+            script.onload = resolve;
+
+            script.onerror = () => {
+
+                script.remove();
+
+                paypalSDKPromise = null;
+
+                reject(
+                    new Error(
+                        'No fue posible cargar PayPal.'
+                    )
+                );
+
+            };
+
+            document.head.appendChild(script);
+
+        }
+    );
+
+    return paypalSDKPromise;
+
+}
+
+
+async function verificarCompraPendiente() {
+
+    const orderId = localStorage.getItem(
+        'kova_paypal_orden_pendiente'
+    );
+
+    if (!orderId) {
+        return true;
+    }
+
+    try {
+
+        const resultado = await paypalPeticion(
+            '/api/paypal/estado/' +
+            encodeURIComponent(orderId)
+        );
+
+        if (
+            resultado.estado === 'COMPLETED' ||
+            resultado.estado === 'REFUNDED'
+        ) {
+
+            localStorage.removeItem(
+                'kova_paypal_orden_pendiente'
+            );
+
             carrito = [];
             actualizarCarritoUI();
-            cerrarPago();
-            cargarCatalogoProductos();
-            mostrarCatalogo('productos');
+
+            alert(
+                'Tu compra anterior ya fue procesada. ' +
+                'Consulta tus pedidos en Mi perfil.'
+            );
+
+            return false;
+
         }
 
-        const API_URL = '';
+        if (
+            resultado.estado === 'RELEASED' ||
+            resultado.estado === 'CANCELLED'
+        ) {
+
+        if (resultado.estado === 'CREATED') {
+
+            const cancelar = confirm(
+                'Tienes una compra anterior sin completar. ' +
+                '¿Deseas cancelarla y continuar?'
+            );
+
+            if (!cancelar) {
+                return false;
+            }
+
+            await paypalPeticion(
+                '/api/paypal/cancelar-orden',
+                { order_id: orderId }
+            );
+
+            localStorage.removeItem(
+                'kova_paypal_orden_pendiente'
+            );
+
+            return true;
+
+        }
+
+
+            localStorage.removeItem(
+                'kova_paypal_orden_pendiente'
+            );
+
+            return true;
+
+        }
+
+        alert(
+            'Tienes una orden pendiente. ' +
+            'Verifica su estado antes de realizar otro pago.'
+        );
+
+        return false;
+
+    } catch (error) {
+
+        alert(
+            'No fue posible verificar tu compra anterior.'
+        );
+
+        return false;
+
+    }
+
+}
+
+
+
+
+async function procederPago() {
+
+    if (compraEnProceso) {
+        return;
+    }
+
+    if (carrito.length === 0) {
+
+        alert('El carrito está vacío.');
+        return;
+
+    }
+
+    compraEnProceso = true;
+
+    // Verificar si existe una compra pendiente
+    if (!(await verificarCompraPendiente())) {
+        compraEnProceso = false;
+        return;
+    }
+
+    cerrarCarrito();
+
+
+    document.getElementById(
+        'modal-pago'
+    ).style.display = 'flex';
+
+    const mensaje = document.getElementById(
+        'paypal-mensaje'
+    );
+
+    const contenedor = document.getElementById(
+        'paypal-button-container'
+    );
+
+    contenedor.innerHTML = '';
+
+    mensaje.textContent = 'Calculando tu compra...';
+
+    try {
+
+        const productos = obtenerProductosCarrito();
+
+        paypalCotizacion = await paypalPeticion(
+            '/api/paypal/cotizar',
+            { productos }
+        );
+
+        document.getElementById(
+            'paypal-subtotal'
+        ).textContent =
+            '$' + paypalCotizacion.subtotal + ' MXN';
+
+        document.getElementById(
+            'paypal-iva'
+        ).textContent =
+            '$' + paypalCotizacion.iva + ' MXN';
+
+        document.getElementById(
+            'paypal-total'
+        ).textContent =
+            '$' + paypalCotizacion.total + ' MXN';
+
+        const configuracion = await paypalPeticion(
+            '/api/paypal/configuracion'
+        );
+
+        if (configuracion.modo !== 'live') {
+
+            throw new Error(
+                'PayPal no está en modo producción.'
+            );
+
+        }
+
+        
+    await cargarSDKPayPal(configuracion.client_id);
+
+    mensaje.textContent = '';
+
+    await paypal.Buttons({
+
+        style: {
+            layout: 'vertical',
+            color: 'gold',
+            shape: 'rect',
+            label: 'paypal'
+        },
+
+        createOrder: async function() {
+
+            const orden = await paypalPeticion(
+                '/api/paypal/crear-orden',
+                {
+                    productos: productos,
+                    total: paypalCotizacion.total
+                }
+            );
+
+            localStorage.setItem(
+            'kova_paypal_orden_pendiente',
+            orden.order_id
+            );
+
+            return orden.order_id;
+
+        },
+
+        onApprove: async function(data) {
+
+            compraEnProceso = true;
+
+            mensaje.textContent =
+                'Confirmando tu pago. No cierres esta ventana.';
+
+            try {
+
+                const resultado = await paypalPeticion(
+                    '/api/paypal/capturar-orden',
+                    {
+                        order_id: data.orderID
+                    }
+                );
+
+                localStorage.removeItem(
+                    'kova_paypal_orden_pendiente'
+                );
+
+                carrito = [];
+
+                actualizarCarritoUI();
+
+                contenedor.innerHTML = '';
+
+                mensaje.textContent =
+                    '¡Pago realizado correctamente!';
+
+                document.getElementById(
+                    'modal-pago'
+                ).style.display = 'none';
+
+                alert(
+                    '¡Gracias por tu compra en KOVA! ' +
+                    'Número de pedido: ' +
+                    resultado.id_pedido
+                );
+
+                window.location.href = '/perfil';
+
+            } catch (error) {
+
+                contenedor.innerHTML = '';
+
+                mensaje.textContent =
+                    error.message +
+                    ' No vuelvas a pagar hasta verificar tu pedido.';
+
+            } finally {
+
+                compraEnProceso = false;
+
+            }
+
+        },
+
+        
+        onCancel: async function(data) {
+
+            compraEnProceso = true;
+
+            try {
+
+                const orderId = data.orderID ||
+                    localStorage.getItem(
+                        'kova_paypal_orden_pendiente'
+                    );
+
+                if (orderId) {
+
+                    await paypalPeticion(
+                        '/api/paypal/cancelar-orden',
+                        { order_id: orderId }
+                    );
+
+                }
+
+                localStorage.removeItem(
+                    'kova_paypal_orden_pendiente'
+                );
+
+                mensaje.textContent =
+                    'Compra cancelada. Puedes volver a intentarlo.';
+
+            } catch (error) {
+
+                mensaje.textContent =
+                    'La orden requiere revisión. ' +
+                    'No realices otro pago todavía.';
+
+            } finally {
+
+                compraEnProceso = false;
+
+            }
+
+        },
+
+
+        onError: function() {
+
+            mensaje.textContent =
+                'No fue posible completar el proceso. ' +
+                'Verifica el estado de tu compra antes de reintentar.';
+
+        }
+
+    }).render('#paypal-button-container');
+
+
+    } catch (error) {
+
+        mensaje.textContent = error.message;
+
+    } finally {
+
+        compraEnProceso = false;
+
+    }
+
+}
+
+
+function cerrarPago() {
+
+    if (compraEnProceso) {
+        return;
+    }
+
+    document.getElementById(
+        'modal-pago'
+    ).style.display = 'none';
+
+    abrirCarrito();
+
+}
+
 
         async function mostrarCatalogo(tipo) {
             const contenedor = document.getElementById('grid-catalogo');
@@ -738,7 +1226,7 @@
                             <h4 style="margin:0 0 5px 0; color:#333; font-size:1.1rem;">${titulo}</h4>
                             <p style="color:gray; font-size:13px; margin:0 0 10px 0; height:35px; overflow:hidden;">${descBreve}</p>
                             <div style="font-size: 0.8rem; color: #666; margin-bottom: 5px;">
-                                ${esProducto ? `<strong>Stock disponible:</strong> ${item.cantidad || item.stock} piezas` : `<strong>Modalidad:</strong> ${item.lugar_servicio}`}
+                                ${esProducto ? `<strong>Stock disponible:</strong> ${item.cantidad ?? item.stock ?? 0} piezas` : `<strong>Modalidad:</strong> ${item.lugar_servicio}`}
                             </div>
                             <h3 style="color:teal; margin:0 0 15px 0; font-size:1.2rem;">$${item.precio} MXN</h3>
                         </div>
@@ -791,7 +1279,7 @@
 
             if (esProducto) {
                 detallesExtra = `
-                    <p style="color:green; font-weight:bold; margin-bottom:20px;">✓ Stock disponible: ${item.stock || item.cantidad} unidades</p>
+                    <p style="color:green; font-weight:bold; margin-bottom:20px;">✓ Stock disponible: ${item.cantidad ?? item.stock ?? 0} unidades</p>
                     <p style="color:#555; line-height:1.6; white-space:pre-wrap;">${item.descripcion}</p>
                 `;
                 botonAccion = `<button onclick="agregarAlCarrito(${item.id_producto || item.id}); document.getElementById('modalVistaPrevia').style.display='none';" style="width:100%; background:#F25487; color:white; border:none; padding:15px; border-radius:20px; font-size:14px; font-weight:bold; cursor:pointer; text-transform:uppercase;">Agregar al carrito</button>`;

@@ -20,10 +20,19 @@ from werkzeug.utils import secure_filename
 import shutil
 from pathlib import Path
 from uuid import uuid4
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from PIL import Image, UnidentifiedImageError
 import io
 from rembg import remove
 from werkzeug.middleware.proxy_fix import ProxyFix
+
+import secrets
+import hmac
+
+from werkzeug.security import (
+    generate_password_hash,
+    check_password_hash
+)
 
 def ejecutar_ia_propia(input_path, output_path, efecto):
     """
@@ -238,6 +247,151 @@ DB_CONFIG = {
 def get_db_connection():
     return mysql.connector.connect(**DB_CONFIG)
 
+
+# ============================================================
+# KOVA - CONFIGURACION DE PAYPAL
+# ============================================================
+
+PAYPAL_CLIENT_ID = os.getenv(
+    "PAYPAL_CLIENT_ID", ""
+).strip()
+
+PAYPAL_CLIENT_SECRET = os.getenv(
+    "PAYPAL_CLIENT_SECRET", ""
+).strip()
+
+PAYPAL_WEBHOOK_ID = os.getenv(
+    "PAYPAL_WEBHOOK_ID", ""
+).strip()
+
+PAYPAL_MODE = os.getenv(
+    "PAYPAL_MODE", "sandbox"
+).strip().lower()
+
+PAYPAL_API_URL = {
+    "live": "https://api-m.paypal.com",
+    "sandbox": "https://api-m.sandbox.paypal.com"
+}.get(PAYPAL_MODE)
+
+PAYPAL_CONFIGURADO = bool(
+    PAYPAL_CLIENT_ID
+    and PAYPAL_CLIENT_SECRET
+    and PAYPAL_WEBHOOK_ID
+    and PAYPAL_API_URL
+)
+
+PAYPAL_MONEDA = "MXN"
+PAYPAL_TIMEOUT = 30
+
+app.logger.info(
+    "PayPal: modo=%s, configurado=%s",
+    PAYPAL_MODE,
+    PAYPAL_CONFIGURADO
+)
+
+
+
+# ============================================================
+# KOVA - AUTENTICACION CON PAYPAL
+# ============================================================
+
+def obtener_token_paypal():
+
+    if not PAYPAL_CONFIGURADO:
+        raise RuntimeError(
+            "PayPal no está configurado correctamente."
+        )
+
+    try:
+
+        respuesta = requests.post(
+            f"{PAYPAL_API_URL}/v1/oauth2/token",
+            auth=(
+                PAYPAL_CLIENT_ID,
+                PAYPAL_CLIENT_SECRET
+            ),
+            headers={
+                "Accept": "application/json",
+                "Content-Type":
+                    "application/x-www-form-urlencoded"
+            },
+            data={
+                "grant_type": "client_credentials"
+            },
+            timeout=PAYPAL_TIMEOUT
+        )
+
+        respuesta.raise_for_status()
+
+        datos = respuesta.json()
+
+        token = datos.get("access_token")
+
+        if not token:
+            raise RuntimeError(
+                "PayPal no proporcionó un token."
+            )
+
+        return token
+
+    except (requests.RequestException, ValueError):
+
+        app.logger.error(
+            "No fue posible autenticar KOVA con PayPal."
+        )
+
+        raise RuntimeError(
+            "No fue posible establecer conexión con PayPal."
+        ) from None
+
+
+# ============================================================
+# KOVA - COMUNICACION CON LA API DE PAYPAL
+# ============================================================
+
+def solicitud_paypal(
+    metodo,
+    ruta,
+    datos=None,
+    referencia=None
+):
+
+    token = obtener_token_paypal()
+
+    encabezados = {
+        "Authorization": f"Bearer {token}",
+        "Content-Type": "application/json",
+        "Accept": "application/json"
+    }
+
+    if referencia:
+        encabezados["PayPal-Request-Id"] = referencia
+
+    try:
+
+        respuesta = requests.request(
+            method=metodo,
+            url=f"{PAYPAL_API_URL}{ruta}",
+            headers=encabezados,
+            json=datos,
+            timeout=PAYPAL_TIMEOUT
+        )
+
+        respuesta.raise_for_status()
+
+        return respuesta.json()
+
+    except (requests.RequestException, ValueError):
+
+        app.logger.exception(
+            "Error de comunicación con PayPal: %s",
+            ruta
+        )
+
+        raise RuntimeError(
+            "No fue posible completar la operación con PayPal."
+        ) from None
+
 print("=== CONEXIÓN MYSQL KOVA ===")
 print("HOST:", DB_CONFIG["host"])
 print("PUERTO:", DB_CONFIG["port"])
@@ -253,7 +407,7 @@ app.config["MAIL_PORT"] = 465
 app.config["MAIL_USE_SSL"] = True
 app.config["MAIL_USE_TLS"] = False
 app.config["MAIL_USERNAME"] = "kevinurielremigioelizalde@gmail.com"
-app.config["MAIL_PASSWORD"] = "mwfr xqhn nfmm cymk"
+app.config['MAIL_PASSWORD'] = os.getenv('MAIL_PASSWORD')
 app.config["MAIL_DEFAULT_SENDER"] = ("KOVA", "kevinurielremigioelizalde@gmail.com")
 app.config["MAIL_ASCII_ATTACHMENTS"] = False
 app.config["MAIL_CHARSET"] = "utf-8"
@@ -316,53 +470,157 @@ def suscripciones():
 # ENDPOINTS DE AUTENTICACIÓN Y USUARIOS
 # -------------------------------------------------------------------
 
+
 @app.route('/api/login', methods=['POST', 'OPTIONS'])
 def api_login():
+
     if request.method == 'OPTIONS':
         return "", 200
 
+    conn = None
+    cursor = None
+
     try:
-        data = request.get_json() or {}
-        correo = data.get('correo_electronico', '').strip()
-        contrasena = data.get('contrasena', '').strip()
+
+        data = request.get_json(silent=True) or {}
+
+        correo = data.get(
+            'correo_electronico', ''
+        ).strip()
+
+        contrasena = data.get(
+            'contrasena', ''
+        ).strip()
 
         if not correo or not contrasena:
-            return jsonify({"success": False, "message": "Por favor ingresa correo y contraseña."}), 400
+            return jsonify({
+                "success": False,
+                "message": "Ingresa correo y contraseña."
+            }), 400
+
+        if len(contrasena) > 256:
+            return jsonify({
+                "success": False,
+                "message": "Contraseña no válida."
+            }), 400
 
         conn = get_db_connection()
         cursor = conn.cursor(dictionary=True)
 
-        query = """
-            SELECT id_usuario, nombre_completo, correo_electronico, telefono, tipo_usuario 
-            FROM usuarios 
-            WHERE correo_electronico = %s AND contrasena = %s
-        """
-        cursor.execute(query, (correo, contrasena))
+        cursor.execute("""
+            SELECT
+                id_usuario,
+                nombre_completo,
+                correo_electronico,
+                telefono,
+                tipo_usuario,
+                contrasena,
+                estado_cuenta
+            FROM usuarios
+            WHERE correo_electronico = %s
+        """, (correo,))
+
         usuario = cursor.fetchone()
 
-        cursor.close()
-        conn.close()
+        credenciales_validas = False
 
-        if usuario:
-            session.clear()
-            session['id_usuario'] = usuario['id_usuario']
-            session.permanent = True
+        if usuario and usuario['estado_cuenta'] == 'activo':
 
-            tipo_usuario = str(usuario.get('tipo_usuario', 'Titular de mascota')).strip()
+            almacenada = usuario.get('contrasena')
+
+            if almacenada:
+
+                if almacenada.startswith(
+                    ('scrypt:', 'pbkdf2:')
+                ):
+
+                    credenciales_validas = check_password_hash(
+                        almacenada,
+                        contrasena
+                    )
+
+                else:
+
+                    # Compatibilidad temporal con cuentas antiguas.
+                    credenciales_validas = hmac.compare_digest(
+                        almacenada.encode('utf-8'),
+                        contrasena.encode('utf-8')
+                    )
+
+                    if credenciales_validas:
+
+                        nuevo_hash = generate_password_hash(
+                            contrasena
+                        )
+
+                        cursor.execute("""
+                            UPDATE usuarios
+                            SET contrasena = %s
+                            WHERE id_usuario = %s
+                            AND BINARY contrasena = BINARY %s
+                        """, (
+                            nuevo_hash,
+                            usuario['id_usuario'],
+                            almacenada
+                        ))
+
+                        if cursor.rowcount != 1:
+                            conn.rollback()
+                            credenciales_validas = False
+                        else:
+                            conn.commit()
+
+        if not credenciales_validas:
+
             return jsonify({
-                "success": True,
-                "status": "success",
-                "message": f"¡Bienvenido de nuevo, {usuario['nombre_completo']}!",
-                "user": usuario,
-                "tipo_usuario": tipo_usuario
-            }), 200
-        else:
-            return jsonify({"success": False, "message": "Correo o contraseña incorrectos."}), 401
+                "success": False,
+                "message": "Correo o contraseña incorrectos."
+            }), 401
 
-    except Exception as e:
-        print("Error en /api/login:", str(e))
-        return jsonify({"success": False, "message": f"Error en el servidor: {str(e)}"}), 500
+        usuario.pop('contrasena', None)
+        usuario.pop('estado_cuenta', None)
 
+        session.clear()
+        session['id_usuario'] = usuario['id_usuario']
+        session.permanent = True
+
+        tipo_usuario = str(
+            usuario.get(
+                'tipo_usuario',
+                'Titular de mascota'
+            )
+        ).strip()
+
+        return jsonify({
+            "success": True,
+            "status": "success",
+            "message": (
+                f"¡Bienvenido de nuevo, "
+                f"{usuario['nombre_completo']}!"
+            ),
+            "user": usuario,
+            "tipo_usuario": tipo_usuario
+        }), 200
+
+    except Exception:
+
+        if conn:
+            conn.rollback()
+
+        app.logger.exception('Error de inicio de sesión.')
+
+        return jsonify({
+            "success": False,
+            "message": "Error en el servidor."
+        }), 500
+
+    finally:
+
+        if cursor:
+            cursor.close()
+
+        if conn:
+            conn.close()
 
 @app.route('/api/register', methods=['POST', 'OPTIONS'])
 def register():
@@ -393,7 +651,15 @@ def register():
             INSERT INTO usuarios (nombre_completo, correo_electronico, telefono, contrasena, tipo_usuario)
             VALUES (%s, %s, %s, %s, %s)
         """
-        cursor.execute(query, (nombre, correo, telefono, contrasena, tipo_usuario))
+        contrasena_segura = generate_password_hash(contrasena)
+
+        cursor.execute(query, (
+            nombre,
+            correo,
+            telefono,
+            contrasena_segura,
+            tipo_usuario
+        ))
         conn.commit()
         
         nuevo_id = cursor.lastrowid
@@ -444,13 +710,22 @@ def request_reset_code():
             return jsonify({"success": False, "message": "El correo electrónico no está registrado."}), 404
 
         # Generar código numérico de 6 dígitos
-        codigo = str(random.randint(100000, 999999))
+        codigo = str(secrets.randbelow(900000) + 100000)
+
+        codigo_seguro = generate_password_hash(codigo)
         expiracion = datetime.now() + timedelta(minutes=15)
 
-        cursor.execute(
-            "UPDATE usuarios SET reset_code = %s, reset_code_expires = %s WHERE correo_electronico = %s",
-            (codigo, expiracion, correo)
-        )
+        cursor.execute("""
+            UPDATE usuarios
+            SET reset_code = %s,
+                reset_code_expires = %s,
+                reset_intentos = 0
+            WHERE correo_electronico = %s
+        """, (
+            codigo_seguro,
+            expiracion,
+            correo
+        ))
         conn.commit()
         cursor.close()
         conn.close()
@@ -469,53 +744,148 @@ def request_reset_code():
         return jsonify({"success": False, "message": f"Error al enviar el correo: {str(e)}"}), 500
 
 
-@app.route('/api/verify-reset-code', methods=['POST', 'OPTIONS'])
+
+@app.route(
+    '/api/verify-reset-code',
+    methods=['POST', 'OPTIONS']
+)
 def verify_reset_code():
+
     if request.method == 'OPTIONS':
         return '', 200
 
-    try:
-        data = request.get_json() or {}
-        correo = data.get('correo_electronico', '').strip()
-        codigo = data.get('codigo', '').strip()
-        nueva_contrasena = data.get('nueva_contrasena', '').strip()
+    conn = None
+    cursor = None
 
-        if not correo or not codigo or not nueva_contrasena:
-            return jsonify({"success": False, "message": "Por favor completa todos los campos."}), 400
+    try:
+
+        data = request.get_json(silent=True) or {}
+
+        correo = data.get(
+            'correo_electronico', ''
+        ).strip()
+
+        codigo = data.get('codigo', '').strip()
+
+        nueva_contrasena = data.get(
+            'nueva_contrasena', ''
+        ).strip()
+
+        if not correo or not codigo:
+            return jsonify({
+                "success": False,
+                "message": "Completa todos los campos."
+            }), 400
+
+        if len(codigo) != 6 or not codigo.isdigit():
+            return jsonify({
+                "success": False,
+                "message": "Código no válido."
+            }), 400
+
+        if not 8 <= len(nueva_contrasena) <= 256:
+            return jsonify({
+                "success": False,
+                "message": (
+                    "La contraseña debe contener "
+                    "entre 8 y 256 caracteres."
+                )
+            }), 400
 
         conn = get_db_connection()
         cursor = conn.cursor(dictionary=True)
 
-        cursor.execute(
-            "SELECT reset_code, reset_code_expires FROM usuarios WHERE correo_electronico = %s",
-            (correo,)
-        )
+        conn.start_transaction()
+
+        cursor.execute("""
+            SELECT
+                id_usuario,
+                reset_code,
+                reset_code_expires,
+                reset_intentos
+            FROM usuarios
+            WHERE correo_electronico = %s
+            FOR UPDATE
+        """, (correo,))
+
         usuario = cursor.fetchone()
 
-        if not usuario or usuario['reset_code'] != codigo:
-            cursor.close()
-            conn.close()
-            return jsonify({"success": False, "message": "El código de verificación es incorrecto."}), 400
+        if (
+            not usuario
+            or not usuario['reset_code']
+            or not usuario['reset_code_expires']
+            or datetime.now() > usuario['reset_code_expires']
+            or usuario['reset_intentos'] >= 5
+        ):
 
-        if datetime.now() > usuario['reset_code_expires']:
-            cursor.close()
-            conn.close()
-            return jsonify({"success": False, "message": "El código ha expirado. Solicita uno nuevo."}), 400
+            conn.rollback()
 
-        # Actualizar contraseña y limpiar token de recuperación
-        cursor.execute(
-            "UPDATE usuarios SET contrasena = %s, reset_code = NULL, reset_code_expires = NULL WHERE correo_electronico = %s",
-            (nueva_contrasena, correo)
-        )
+            return jsonify({
+                "success": False,
+                "message": (
+                    "Código no disponible. "
+                    "Solicita uno nuevo."
+                )
+            }), 400
+
+        if not check_password_hash(
+            usuario['reset_code'],
+            codigo
+        ):
+
+            cursor.execute("""
+                UPDATE usuarios
+                SET reset_intentos = reset_intentos + 1
+                WHERE id_usuario = %s
+            """, (usuario['id_usuario'],))
+
+            conn.commit()
+
+            return jsonify({
+                "success": False,
+                "message": "Código incorrecto."
+            }), 400
+
+        cursor.execute("""
+            UPDATE usuarios
+            SET contrasena = %s,
+                reset_code = NULL,
+                reset_code_expires = NULL,
+                reset_intentos = 0
+            WHERE id_usuario = %s
+        """, (
+            generate_password_hash(nueva_contrasena),
+            usuario['id_usuario']
+        ))
+
         conn.commit()
-        cursor.close()
-        conn.close()
 
-        return jsonify({"success": True, "message": "¡Contraseña actualizada exitosamente!"}), 200
+        return jsonify({
+            "success": True,
+            "message": "¡Contraseña actualizada exitosamente!"
+        }), 200
 
-    except Exception as e:
-        print("Error en /api/verify-reset-code:", str(e))
-        return jsonify({"success": False, "message": f"Error en el servidor: {str(e)}"}), 500
+    except Exception:
+
+        if conn:
+            conn.rollback()
+
+        app.logger.exception(
+            'Error de recuperación de contraseña.'
+        )
+
+        return jsonify({
+            "success": False,
+            "message": "No fue posible actualizar la contraseña."
+        }), 500
+
+    finally:
+
+        if cursor:
+            cursor.close()
+
+        if conn:
+            conn.close()
 
 # -------------------------------------------------------------------
 # ENDPOINTS DE REGISTRO Y GESTIÓN DE MASCOTAS
@@ -651,8 +1021,22 @@ def editar_mascota(id_mascota):
 
 @app.route('/api/registrar_producto', methods=['POST'])
 def registrar_producto():
+
+    id_vendedor = session.get('id_usuario')
+
+    if not id_vendedor:
+        return jsonify({
+            "status": "error",
+            "message": "Debes iniciar sesión."
+        }), 401
+
+    if not origen_autorizado_kova():
+        return jsonify({
+            "status": "error",
+            "message": "Origen no autorizado."
+        }), 403
+
     try:
-        id_vendedor = request.form.get('id_vendedor')
         nombre = request.form.get('nombre_producto')
         descripcion = request.form.get('descripcion')
         precio = request.form.get('precio')
@@ -720,6 +1104,24 @@ def obtener_productos_vendedor(id_vendedor):
         return jsonify({"status": "error", "message": str(e)}), 500
 
 
+def kova_validar_propietario_producto(cursor, id_producto):
+
+    id_usuario = session.get('id_usuario')
+
+    if not id_usuario:
+        return False
+
+    cursor.execute("""
+        SELECT id_producto
+        FROM productos_vendedor
+        WHERE id_producto = %s
+        AND id_vendedor = %s
+        FOR UPDATE
+    """, (id_producto, id_usuario))
+
+    return cursor.fetchone() is not None
+
+
 @app.route('/api/actualizar_producto/<int:id_producto>', methods=['POST'])
 def actualizar_producto(id_producto):
     try:
@@ -732,6 +1134,40 @@ def actualizar_producto(id_producto):
 
         conn = get_db_connection()
         cursor = conn.cursor()
+
+        if not session.get('id_usuario'):
+
+            cursor.close()
+            conn.close()
+
+            return jsonify({
+                "status": "error",
+                "message": "Debes iniciar sesión."
+            }), 401
+
+        if not origen_autorizado_kova():
+
+            cursor.close()
+            conn.close()
+
+            return jsonify({
+                "status": "error",
+                "message": "Origen no autorizado."
+            }), 403
+
+        if not kova_validar_propietario_producto(
+            cursor, id_producto
+        ):
+
+            conn.rollback()
+            cursor.close()
+            conn.close()
+
+            return jsonify({
+                "status": "error",
+                "message": "No tienes permiso sobre este producto."
+            }), 403
+
 
         query = """
             UPDATE productos_vendedor 
@@ -764,6 +1200,40 @@ def eliminar_producto(id_producto):
     try:
         conn = get_db_connection()
         cursor = conn.cursor()
+                
+        if not session.get('id_usuario'):
+
+            cursor.close()
+            conn.close()
+
+            return jsonify({
+                "status": "error",
+                "message": "Debes iniciar sesión."
+            }), 401
+
+        if not origen_autorizado_kova():
+
+            cursor.close()
+            conn.close()
+
+            return jsonify({
+                "status": "error",
+                "message": "Origen no autorizado."
+            }), 403
+
+        if not kova_validar_propietario_producto(
+            cursor, id_producto
+        ):
+
+            conn.rollback()
+            cursor.close()
+            conn.close()
+
+            return jsonify({
+                "status": "error",
+                "message": "No tienes permiso sobre este producto."
+            }), 403
+
         cursor.execute("DELETE FROM productos_vendedor WHERE id_producto = %s", (id_producto,))
         conn.commit()
         cursor.close()
@@ -771,6 +1241,1733 @@ def eliminar_producto(id_producto):
         return jsonify({"status": "success", "message": "Producto eliminado correctamente"}), 200
     except Exception as e:
         return jsonify({"status": "error", "message": str(e)}), 500
+
+
+# ============================================================
+# KOVA - ESTADO DE CONFIGURACION DE PAYPAL
+# ============================================================
+
+@app.route('/api/paypal/configuracion', methods=['GET'])
+def configuracion_paypal():
+
+    if not session.get('id_usuario'):
+        return jsonify({
+            'success': False,
+            'message': 'Debes iniciar sesión.'
+        }), 401
+
+    if not PAYPAL_CONFIGURADO:
+        return jsonify({
+            'success': False,
+            'configurado': False,
+            'message': 'PayPal no está configurado.'
+        }), 503
+
+    return jsonify({
+        'success': True,
+        'configurado': True,
+        'client_id': PAYPAL_CLIENT_ID,
+        'modo': PAYPAL_MODE,
+        'moneda': PAYPAL_MONEDA
+    }), 200
+
+
+# ============================================================
+# KOVA - PAYPAL: COTIZACION Y CREACION DE ORDENES
+# ============================================================
+
+def paypal_importe(valor):
+    return Decimal(str(valor)).quantize(
+        Decimal('0.01'),
+        rounding=ROUND_HALF_UP
+    )
+
+
+def paypal_validar_carrito(datos):
+
+    productos = datos.get('productos')
+
+    if not isinstance(productos, list) or not productos:
+        raise ValueError('El carrito está vacío.')
+
+    if len(productos) > 100:
+        raise ValueError('Demasiados productos.')
+
+    cantidades = {}
+
+    for producto in productos:
+
+        if not isinstance(producto, dict):
+            raise ValueError('Producto no válido.')
+
+        id_producto = producto.get('id_producto')
+        cantidad = producto.get('cantidad')
+
+        if (
+            type(id_producto) is not int
+            or type(cantidad) is not int
+            or id_producto <= 0
+            or cantidad <= 0
+            or cantidad > 1000
+        ):
+            raise ValueError('Producto o cantidad no válidos.')
+
+        cantidades[id_producto] = (
+            cantidades.get(id_producto, 0) + cantidad
+        )
+
+        if cantidades[id_producto] > 1000:
+            raise ValueError('Cantidad máxima superada.')
+
+    return cantidades
+
+
+def paypal_calcular_carrito(cursor, cantidades):
+
+    detalles = []
+    subtotal_general = Decimal('0.00')
+    iva_general = Decimal('0.00')
+
+    for id_producto in sorted(cantidades):
+
+        cantidad = cantidades[id_producto]
+
+        cursor.execute("""
+            SELECT
+                id_producto,
+                id_vendedor,
+                nombre_producto,
+                precio,
+                cantidad,
+                imagen_1,
+                tasa_iva
+            FROM productos_vendedor
+            WHERE id_producto = %s
+        """, (id_producto,))
+
+        producto = cursor.fetchone()
+
+        if not producto:
+            raise ValueError('Producto no disponible.')
+
+        if producto['cantidad'] < cantidad:
+            raise ValueError(
+                'Existencias insuficientes para ' +
+                producto['nombre_producto']
+            )
+
+        if producto['tasa_iva'] is None:
+            raise ValueError(
+                'Impuesto pendiente de configurar para ' +
+                producto['nombre_producto']
+            )
+
+        tasa = Decimal(str(producto['tasa_iva']))
+
+        if tasa not in (
+            Decimal('0.00'),
+            Decimal('0.08'),
+            Decimal('0.16')
+        ):
+            raise ValueError('Tasa de IVA no válida.')
+
+        precio = paypal_importe(producto['precio'])
+
+        if precio <= 0:
+            raise ValueError('Precio no válido.')
+
+        subtotal = paypal_importe(precio * cantidad)
+        iva = paypal_importe(subtotal * tasa)
+        total = subtotal + iva
+
+        detalles.append({
+            'id_producto': id_producto,
+            'id_vendedor': producto['id_vendedor'],
+            'nombre_producto': producto['nombre_producto'],
+            'imagen_producto': producto['imagen_1'],
+            'cantidad': cantidad,
+            'precio_unitario': str(precio),
+            'tasa_iva': str(tasa),
+            'subtotal': str(subtotal),
+            'iva': str(iva),
+            'total': str(total)
+        })
+
+        subtotal_general += subtotal
+        iva_general += iva
+
+    total_general = subtotal_general + iva_general
+
+    if (
+        total_general <= 0
+        or total_general > Decimal('9999999999.99')
+    ):
+        raise ValueError('Importe no válido.')
+
+    return {
+        'productos': detalles,
+        'subtotal': str(subtotal_general),
+        'iva': str(iva_general),
+        'total': str(total_general),
+        'moneda': 'MXN'
+    }
+
+
+@app.route('/api/paypal/cotizar', methods=['POST'])
+def paypal_cotizar():
+
+    id_usuario = session.get('id_usuario')
+
+    if not id_usuario:
+        return jsonify({
+            'success': False,
+            'message': 'Debes iniciar sesión.'
+        }), 401
+
+    if not origen_autorizado_kova():
+        return jsonify({
+            'success': False,
+            'message': 'Origen no autorizado.'
+        }), 403
+
+    conexion = None
+    cursor = None
+
+    try:
+
+        datos = request.get_json(silent=True) or {}
+
+        if not isinstance(datos, dict):
+            raise ValueError('Solicitud no válida.')
+
+        cantidades = paypal_validar_carrito(datos)
+
+        conexion = get_db_connection()
+        cursor = conexion.cursor(dictionary=True)
+
+        cotizacion = paypal_calcular_carrito(
+            cursor,
+            cantidades
+        )
+
+        return jsonify({
+            'success': True,
+            **cotizacion
+        }), 200
+
+    except (ValueError, InvalidOperation) as error:
+
+        return jsonify({
+            'success': False,
+            'message': str(error)
+        }), 400
+
+    except Exception:
+
+        app.logger.exception('Error al cotizar carrito.')
+
+        return jsonify({
+            'success': False,
+            'message': 'No fue posible calcular la compra.'
+        }), 500
+
+    finally:
+
+        if cursor:
+            cursor.close()
+
+        if conexion:
+            conexion.close()
+
+
+@app.route('/api/paypal/crear-orden', methods=['POST'])
+def paypal_crear_orden():
+
+    id_usuario = session.get('id_usuario')
+
+    if not id_usuario:
+        return jsonify({
+            'success': False,
+            'message': 'Debes iniciar sesión.'
+        }), 401
+
+    if not origen_autorizado_kova():
+        return jsonify({
+            'success': False,
+            'message': 'Origen no autorizado.'
+        }), 403
+
+    # Interruptor de seguridad.
+    # No habilitar hasta completar captura y conciliacion.
+    if (
+        not PAYPAL_CONFIGURADO
+        or os.getenv(
+            'KOVA_PAGOS_HABILITADOS', 'false'
+        ).lower() != 'true'
+    ):
+        return jsonify({
+            'success': False,
+            'message': 'Los pagos aún no están habilitados.'
+        }), 503
+
+    conexion = None
+    cursor = None
+
+    try:
+
+        datos = request.get_json(silent=True) or {}
+
+        if not isinstance(datos, dict):
+            raise ValueError('Solicitud no válida.')
+
+        cantidades = paypal_validar_carrito(datos)
+
+        conexion = get_db_connection()
+        cursor = conexion.cursor(dictionary=True)
+
+        cursor.execute("""
+            SELECT id_usuario, estado_cuenta
+            FROM usuarios
+            WHERE id_usuario = %s
+        """, (id_usuario,))
+
+        usuario = cursor.fetchone()
+
+        if not usuario or usuario['estado_cuenta'] != 'activo':
+            raise ValueError('La cuenta no está disponible.')
+
+        compra = paypal_calcular_carrito(
+            cursor,
+            cantidades
+        )
+
+        if paypal_importe(datos.get('total', '-1')) != (
+            paypal_importe(compra['total'])
+        ):
+            raise ValueError(
+                'El importe cambió. Actualiza tu carrito.'
+            )
+
+        referencia = uuid4().hex
+
+        datos_paypal = {
+            'intent': 'CAPTURE',
+            'purchase_units': [{
+                'reference_id': referencia,
+                'description': 'Compra de productos KOVA',
+                'amount': {
+                    'currency_code': 'MXN',
+                    'value': compra['total'],
+                    'breakdown': {
+                        'item_total': {
+                            'currency_code': 'MXN',
+                            'value': compra['subtotal']
+                        },
+                        'tax_total': {
+                            'currency_code': 'MXN',
+                            'value': compra['iva']
+                        }
+                    }
+                }
+            }]
+        }
+
+        orden = solicitud_paypal(
+            'POST',
+            '/v2/checkout/orders',
+            datos_paypal,
+            referencia
+        )
+
+        paypal_order_id = orden.get('id')
+
+        if not paypal_order_id:
+            raise RuntimeError(
+                'PayPal no devolvió una orden válida.'
+            )
+
+        cursor.execute("""
+            INSERT INTO paypal_ordenes (
+                id_usuario,
+                paypal_order_id,
+                tipo_compra,
+                subtotal,
+                iva,
+                total,
+                moneda,
+                estado,
+                datos_compra,
+                respuesta_paypal
+            )
+            VALUES (
+                %s, %s, 'producto',
+                %s, %s, %s, 'MXN',
+                'CREATED', %s, %s
+            )
+        """, (
+            id_usuario,
+            paypal_order_id,
+            compra['subtotal'],
+            compra['iva'],
+            compra['total'],
+            json.dumps(compra, ensure_ascii=False),
+            json.dumps(orden, ensure_ascii=False)
+        ))
+
+        conexion.commit()
+
+        return jsonify({
+            'success': True,
+            'order_id': paypal_order_id,
+            'subtotal': compra['subtotal'],
+            'iva': compra['iva'],
+            'total': compra['total']
+        }), 201
+
+    except (ValueError, InvalidOperation) as error:
+
+        if conexion:
+            conexion.rollback()
+
+        return jsonify({
+            'success': False,
+            'message': str(error)
+        }), 400
+
+    except Exception:
+
+        if conexion:
+            conexion.rollback()
+
+        app.logger.exception('Error al crear orden PayPal.')
+
+        return jsonify({
+            'success': False,
+            'message': 'No fue posible crear la orden.'
+        }), 500
+
+    finally:
+
+        if cursor:
+            cursor.close()
+
+        if conexion:
+            conexion.close()
+
+
+# ============================================================
+# FIN - COTIZACION Y CREACION DE ORDENES PAYPAL
+# ============================================================
+
+
+# ============================================================
+# KOVA - CAPTURA Y REGISTRO DE PAGOS PAYPAL
+# ============================================================
+
+def paypal_registrar_captura(order_id, orden):
+
+    conexion = get_db_connection()
+    cursor = conexion.cursor(dictionary=True)
+
+    try:
+
+        conexion.start_transaction()
+
+        cursor.execute("""
+            SELECT *
+            FROM paypal_ordenes
+            WHERE paypal_order_id = %s
+            FOR UPDATE
+        """, (order_id,))
+
+        registro = cursor.fetchone()
+
+        if not registro:
+            raise ValueError('Orden no registrada.')
+
+        if registro['id_pedido']:
+            conexion.commit()
+            return registro['id_pedido']
+
+        if registro['estado'] not in (
+            'CAPTURING', 'PENDING'
+        ):
+            raise ValueError('Orden sin reserva válida.')
+
+        if (
+            orden.get('id') != order_id
+            or orden.get('status') != 'COMPLETED'
+        ):
+            raise ValueError('Pago todavía no completado.')
+
+        unidades = orden.get('purchase_units', [])
+
+        if len(unidades) != 1:
+            raise ValueError('Orden PayPal no válida.')
+
+        capturas = unidades[0].get(
+            'payments', {}
+        ).get('captures', [])
+
+        if len(capturas) != 1:
+            raise ValueError('Captura no válida.')
+
+        captura = capturas[0]
+
+        if captura.get('status') != 'COMPLETED':
+            raise ValueError('Captura no completada.')
+
+        capture_id = captura.get('id')
+
+        if not capture_id:
+            raise ValueError('Captura sin identificador.')
+
+        importe = captura.get('amount', {})
+
+        if (
+            importe.get('currency_code') != registro['moneda']
+            or Decimal(str(importe.get('value')))
+            != registro['total']
+        ):
+            raise ValueError('El importe recibido no coincide.')
+
+        compra = registro['datos_compra']
+
+        if isinstance(compra, str):
+            compra = json.loads(compra)
+
+        cursor.execute("""
+            INSERT INTO pedidos (
+                id_usuario,
+                subtotal,
+                iva,
+                total,
+                moneda,
+                metodo_pago,
+                referencia_pago,
+                estado_pago,
+                estado_pedido,
+                fecha_pago
+            )
+            VALUES (
+                %s, %s, %s, %s, %s,
+                'paypal', %s,
+                'pagado', 'confirmado', NOW()
+            )
+        """, (
+            registro['id_usuario'],
+            registro['subtotal'],
+            registro['iva'],
+            registro['total'],
+            registro['moneda'],
+            capture_id
+        ))
+
+        id_pedido = cursor.lastrowid
+
+        for producto in compra['productos']:
+
+            cursor.execute("""
+                INSERT INTO detalle_pedido (
+                    id_pedido,
+                    id_producto,
+                    id_vendedor,
+                    nombre_producto,
+                    imagen_producto,
+                    cantidad,
+                    precio_unitario,
+                    subtotal,
+                    iva,
+                    total
+                )
+                VALUES (
+                    %s, %s, %s, %s, %s,
+                    %s, %s, %s, %s, %s
+                )
+            """, (
+                id_pedido,
+                producto['id_producto'],
+                producto['id_vendedor'],
+                producto['nombre_producto'],
+                producto['imagen_producto'],
+                producto['cantidad'],
+                producto['precio_unitario'],
+                producto['subtotal'],
+                producto['iva'],
+                producto['total']
+            ))
+
+        cursor.execute("""
+            UPDATE paypal_ordenes
+            SET
+                id_pedido = %s,
+                paypal_capture_id = %s,
+                estado = 'COMPLETED',
+                respuesta_paypal = %s,
+                fecha_captura = NOW()
+            WHERE paypal_order_id = %s
+        """, (
+            id_pedido,
+            capture_id,
+            json.dumps(orden, ensure_ascii=False),
+            order_id
+        ))
+
+        conexion.commit()
+
+        return id_pedido
+
+    except Exception:
+
+        conexion.rollback()
+        raise
+
+    finally:
+
+        cursor.close()
+        conexion.close()
+
+
+@app.route('/api/paypal/capturar-orden', methods=['POST'])
+def paypal_capturar_orden():
+
+    id_usuario = session.get('id_usuario')
+
+    if not id_usuario:
+        return jsonify({
+            'success': False,
+            'message': 'Debes iniciar sesión.'
+        }), 401
+
+    if not origen_autorizado_kova():
+        return jsonify({
+            'success': False,
+            'message': 'Origen no autorizado.'
+        }), 403
+
+    datos = request.get_json(silent=True)
+
+    if not isinstance(datos, dict):
+        return jsonify({'success': False}), 400
+
+    order_id = datos.get('order_id')
+
+    if (
+        not isinstance(order_id, str)
+        or not order_id.isalnum()
+        or len(order_id) > 100
+    ):
+        return jsonify({
+            'success': False,
+            'message': 'Identificador no válido.'
+        }), 400
+
+    conexion = None
+    cursor = None
+
+    try:
+
+        conexion = get_db_connection()
+        conexion.start_transaction()
+
+        cursor = conexion.cursor(dictionary=True)
+
+        cursor.execute("""
+            SELECT *
+            FROM paypal_ordenes
+            WHERE paypal_order_id = %s
+            AND id_usuario = %s
+            FOR UPDATE
+        """, (order_id, id_usuario))
+
+        registro = cursor.fetchone()
+
+        if not registro:
+            raise ValueError('Orden no encontrada.')
+
+        if registro['id_pedido']:
+
+            conexion.commit()
+
+            return jsonify({
+                'success': True,
+                'id_pedido': registro['id_pedido']
+            })
+
+        if registro['estado'] == 'CREATED':
+
+            if (
+                not PAYPAL_CONFIGURADO
+                or PAYPAL_MODE != 'live'
+                or os.getenv(
+                    'KOVA_PAGOS_HABILITADOS', 'false'
+                ).lower() != 'true'
+            ):
+                raise ValueError('Pagos deshabilitados.')
+
+            orden_remota = solicitud_paypal(
+                'GET',
+                f'/v2/checkout/orders/{order_id}'
+            )
+
+            if orden_remota.get('status') != 'APPROVED':
+                raise ValueError('Orden no autorizada.')
+
+            compra = registro['datos_compra']
+
+            if isinstance(compra, str):
+                compra = json.loads(compra)
+
+            for producto in sorted(
+                compra['productos'],
+                key=lambda p: p['id_producto']
+            ):
+
+                cursor.execute("""
+                    UPDATE productos_vendedor
+                    SET cantidad = cantidad - %s
+                    WHERE id_producto = %s
+                    AND id_vendedor = %s
+                    AND cantidad >= %s
+                """, (
+                    producto['cantidad'],
+                    producto['id_producto'],
+                    producto['id_vendedor'],
+                    producto['cantidad']
+                ))
+
+                if cursor.rowcount != 1:
+                    raise ValueError(
+                        'Existencias insuficientes.'
+                    )
+
+            cursor.execute("""
+                UPDATE paypal_ordenes
+                SET estado = 'CAPTURING'
+                WHERE paypal_order_id = %s
+            """, (order_id,))
+
+        elif registro['estado'] not in (
+            'CAPTURING', 'PENDING'
+        ):
+            raise ValueError('Estado de orden no válido.')
+
+        conexion.commit()
+
+        orden = solicitud_paypal(
+            'GET',
+            f'/v2/checkout/orders/{order_id}'
+        )
+
+        if orden.get('status') == 'APPROVED':
+
+            orden = solicitud_paypal(
+                'POST',
+                f'/v2/checkout/orders/{order_id}/capture',
+                {},
+                f'capture-{registro["id"]}'
+            )
+
+        if orden.get('status') != 'COMPLETED':
+
+            return jsonify({
+                'success': False,
+                'message': 'Pago pendiente de confirmación.'
+            }), 202
+
+        id_pedido = paypal_registrar_captura(
+            order_id,
+            orden
+        )
+
+        return jsonify({
+            'success': True,
+            'id_pedido': id_pedido,
+            'message': 'Pago realizado correctamente.'
+        })
+
+    except ValueError as error:
+
+        if conexion:
+            conexion.rollback()
+
+        return jsonify({
+            'success': False,
+            'message': str(error)
+        }), 400
+
+    except Exception:
+
+        if conexion:
+            conexion.rollback()
+
+        app.logger.exception('Error de captura PayPal.')
+
+        return jsonify({
+            'success': False,
+            'message': (
+                'No fue posible confirmar el pago. '
+                'No realices otra compra hasta verificarlo.'
+            )
+        }), 503
+
+    finally:
+
+        if cursor:
+            cursor.close()
+
+        if conexion:
+            conexion.close()
+
+
+
+# ============================================================
+# KOVA - RECUPERACION DE EXISTENCIAS PAYPAL
+# ============================================================
+
+def paypal_liberar_reserva(order_id, orden):
+
+    if orden.get('id') != order_id:
+        raise ValueError('Orden no válida.')
+
+    unidades = orden.get('purchase_units', [])
+
+    if len(unidades) != 1:
+        return False
+
+    capturas = unidades[0].get(
+        'payments', {}
+    ).get('captures', [])
+
+    # Solo liberar ante una captura definitivamente fallida.
+    # No liberar por timeout, desconexión o pago pendiente.
+
+    if len(capturas) != 1:
+        return False
+
+    if capturas[0].get('status') not in (
+        'DECLINED', 'FAILED'
+    ):
+        return False
+
+    conexion = get_db_connection()
+    cursor = conexion.cursor(dictionary=True)
+
+    try:
+
+        conexion.start_transaction()
+
+        cursor.execute("""
+            SELECT *
+            FROM paypal_ordenes
+            WHERE paypal_order_id = %s
+            FOR UPDATE
+        """, (order_id,))
+
+        registro = cursor.fetchone()
+
+        if not registro:
+            return False
+
+        if registro['estado'] == 'RELEASED':
+            conexion.commit()
+            return True
+
+        if registro['id_pedido']:
+            return False
+
+        if registro['estado'] not in (
+            'CAPTURING', 'PENDING'
+        ):
+            return False
+
+        compra = registro['datos_compra']
+
+        if isinstance(compra, str):
+            compra = json.loads(compra)
+
+        for producto in sorted(
+            compra['productos'],
+            key=lambda p: p['id_producto']
+        ):
+
+            cursor.execute("""
+                UPDATE productos_vendedor
+                SET cantidad = cantidad + %s
+                WHERE id_producto = %s
+                AND id_vendedor = %s
+            """, (
+                producto['cantidad'],
+                producto['id_producto'],
+                producto['id_vendedor']
+            ))
+
+            if cursor.rowcount != 1:
+                raise RuntimeError(
+                    'No se pudo recuperar el inventario.'
+                )
+
+        cursor.execute("""
+            UPDATE paypal_ordenes
+            SET estado = 'RELEASED',
+                respuesta_paypal = %s
+            WHERE paypal_order_id = %s
+        """, (
+            json.dumps(orden, ensure_ascii=False),
+            order_id
+        ))
+
+        conexion.commit()
+
+        return True
+
+    except Exception:
+
+        conexion.rollback()
+        raise
+
+    finally:
+
+        cursor.close()
+        conexion.close()
+
+
+
+# ============================================================
+# KOVA - CONCILIACION PAYPAL
+# ============================================================
+
+def paypal_conciliar_orden(order_id):
+
+    orden = solicitud_paypal(
+        'GET',
+        f'/v2/checkout/orders/{order_id}'
+    )
+
+    if orden.get('id') != order_id:
+        raise ValueError('Orden no válida.')
+
+    unidades = orden.get('purchase_units', [])
+
+    if len(unidades) != 1:
+        return {'estado': 'REVISION'}
+
+    capturas = unidades[0].get(
+        'payments', {}
+    ).get('captures', [])
+
+    if len(capturas) != 1:
+        return {'estado': 'REVISION'}
+
+    captura = capturas[0]
+    estado = captura.get('status')
+
+    if estado == 'COMPLETED':
+
+        id_pedido = paypal_registrar_captura(
+            order_id, orden
+        )
+
+        return {
+            'estado': 'COMPLETED',
+            'id_pedido': id_pedido
+        }
+
+    if estado in ('DECLINED', 'FAILED'):
+
+        liberado = paypal_liberar_reserva(
+            order_id, orden
+        )
+
+        return {
+            'estado': (
+                'RELEASED' if liberado else 'REVISION'
+            )
+        }
+
+    conexion = get_db_connection()
+    cursor = conexion.cursor(dictionary=True)
+
+    try:
+
+        conexion.start_transaction()
+
+        cursor.execute("""
+            SELECT *
+            FROM paypal_ordenes
+            WHERE paypal_order_id = %s
+            FOR UPDATE
+        """, (order_id,))
+
+        registro = cursor.fetchone()
+
+        if not registro:
+            raise ValueError('Orden no registrada.')
+
+        if estado == 'PENDING':
+
+            if registro['estado'] in (
+                'CAPTURING', 'PENDING'
+            ):
+
+                cursor.execute("""
+                    UPDATE paypal_ordenes
+                    SET estado = 'PENDING',
+                        respuesta_paypal = %s
+                    WHERE paypal_order_id = %s
+                """, (
+                    json.dumps(orden, ensure_ascii=False),
+                    order_id
+                ))
+
+        elif estado == 'REFUNDED':
+
+            if (
+                registro['id_pedido']
+                and registro['paypal_capture_id']
+                == captura.get('id')
+            ):
+
+                cursor.execute("""
+                    UPDATE pedidos
+                    SET estado_pago = 'reembolsado'
+                    WHERE id_pedido = %s
+                """, (registro['id_pedido'],))
+
+                cursor.execute("""
+                    UPDATE paypal_ordenes
+                    SET estado = 'REFUNDED',
+                        respuesta_paypal = %s
+                    WHERE paypal_order_id = %s
+                """, (
+                    json.dumps(orden, ensure_ascii=False),
+                    order_id
+                ))
+
+        elif estado == 'PARTIALLY_REFUNDED':
+
+            app.logger.warning(
+                'Reembolso parcial requiere revisión: %s',
+                order_id
+            )
+
+        conexion.commit()
+
+        return {'estado': estado or 'REVISION'}
+
+    except Exception:
+
+        conexion.rollback()
+        raise
+
+    finally:
+
+        cursor.close()
+        conexion.close()
+
+
+# ============================================================
+# KOVA - WEBHOOK DE PAYPAL
+# ============================================================
+
+@app.route('/api/paypal/webhook', methods=['POST'])
+def paypal_webhook():
+
+    if not PAYPAL_CONFIGURADO:
+        return jsonify({'success': False}), 503
+
+    evento = request.get_json(silent=True)
+
+    if not isinstance(evento, dict):
+        return jsonify({'success': False}), 400
+
+    encabezados = {
+        'auth_algo': request.headers.get(
+            'PAYPAL-AUTH-ALGO'
+        ),
+        'cert_url': request.headers.get(
+            'PAYPAL-CERT-URL'
+        ),
+        'transmission_id': request.headers.get(
+            'PAYPAL-TRANSMISSION-ID'
+        ),
+        'transmission_sig': request.headers.get(
+            'PAYPAL-TRANSMISSION-SIG'
+        ),
+        'transmission_time': request.headers.get(
+            'PAYPAL-TRANSMISSION-TIME'
+        )
+    }
+
+    if not all(encabezados.values()):
+        return jsonify({'success': False}), 400
+
+    try:
+
+        verificacion = solicitud_paypal(
+            'POST',
+            '/v1/notifications/verify-webhook-signature',
+            {
+                **encabezados,
+                'webhook_id': PAYPAL_WEBHOOK_ID,
+                'webhook_event': evento
+            }
+        )
+
+        if verificacion.get(
+            'verification_status'
+        ) != 'SUCCESS':
+
+            return jsonify({
+                'success': False
+            }), 403
+
+        
+        tipo = evento.get('event_type')
+        recurso = evento.get('resource', {})
+
+        eventos_pago = (
+            'PAYMENT.CAPTURE.COMPLETED',
+            'PAYMENT.CAPTURE.PENDING',
+            'PAYMENT.CAPTURE.DENIED',
+            'PAYMENT.CAPTURE.DECLINED',
+            'PAYMENT.CAPTURE.REFUNDED',
+            'PAYMENT.CAPTURE.REVERSED'
+        )
+
+        if tipo in eventos_pago:
+
+            order_id = recurso.get(
+                'supplementary_data', {}
+            ).get(
+                'related_ids', {}
+            ).get('order_id')
+
+            if not order_id:
+
+                app.logger.warning(
+                    'Evento requiere identificar orden: %s',
+                    evento.get('id')
+                )
+
+                return jsonify({
+                    'success': False
+                }), 503
+
+            if (
+                not isinstance(order_id, str)
+                or not order_id.isalnum()
+                or len(order_id) > 100
+            ):
+
+                return jsonify({
+                    'success': False
+                }), 400
+
+            resultado = paypal_conciliar_orden(
+                order_id
+            )
+
+            if resultado['estado'] not in (
+                'COMPLETED',
+                'PENDING',
+                'RELEASED',
+                'REFUNDED'
+            ):
+
+                return jsonify({
+                    'success': False
+                }), 503
+
+        return jsonify({
+            'success': True
+        }), 200
+
+
+    except Exception:
+
+        app.logger.exception(
+            'Error al procesar webhook PayPal.'
+        )
+
+        return jsonify({
+            'success': False
+        }), 503
+
+
+
+# ============================================================
+# KOVA - CANCELACION SEGURA DE ORDENES PAYPAL
+# ============================================================
+
+@app.route('/api/paypal/cancelar-orden', methods=['POST'])
+def paypal_cancelar_orden():
+
+    id_usuario = session.get('id_usuario')
+
+    if not id_usuario:
+        return jsonify({
+            'success': False,
+            'message': 'Debes iniciar sesión.'
+        }), 401
+
+    if not origen_autorizado_kova():
+        return jsonify({
+            'success': False,
+            'message': 'Origen no autorizado.'
+        }), 403
+
+    datos = request.get_json(silent=True)
+
+    if not isinstance(datos, dict):
+        return jsonify({'success': False}), 400
+
+    order_id = datos.get('order_id')
+
+    if (
+        not isinstance(order_id, str)
+        or not order_id.isalnum()
+        or len(order_id) > 100
+    ):
+        return jsonify({
+            'success': False,
+            'message': 'Orden no válida.'
+        }), 400
+
+    conexion = None
+    cursor = None
+
+    try:
+
+        conexion = get_db_connection()
+        conexion.start_transaction()
+
+        cursor = conexion.cursor(dictionary=True)
+
+        cursor.execute("""
+            SELECT id, estado, id_pedido
+            FROM paypal_ordenes
+            WHERE paypal_order_id = %s
+            AND id_usuario = %s
+            FOR UPDATE
+        """, (
+            order_id,
+            id_usuario
+        ))
+
+        registro = cursor.fetchone()
+
+        if not registro:
+            conexion.rollback()
+            return jsonify({
+                'success': False,
+                'message': 'Orden no encontrada.'
+            }), 404
+
+        if registro['estado'] == 'CANCELLED':
+
+            conexion.commit()
+
+            return jsonify({
+                'success': True,
+                'estado': 'CANCELLED'
+            })
+
+        if (
+            registro['estado'] != 'CREATED'
+            or registro['id_pedido']
+        ):
+
+            conexion.rollback()
+
+            return jsonify({
+                'success': False,
+                'message': (
+                    'La orden requiere conciliación. '
+                    'No puede cancelarse automáticamente.'
+                )
+            }), 409
+
+        orden = solicitud_paypal(
+            'GET',
+            f'/v2/checkout/orders/{order_id}'
+        )
+
+        if orden.get('id') != order_id:
+            raise ValueError('Orden no válida.')
+
+        if orden.get('status') not in (
+            'CREATED',
+            'SAVED',
+            'PAYER_ACTION_REQUIRED',
+            'VOIDED'
+        ):
+
+            conexion.rollback()
+
+            return jsonify({
+                'success': False,
+                'message': (
+                    'La orden ya fue autorizada '
+                    'o requiere revisión.'
+                )
+            }), 409
+
+        cursor.execute("""
+            UPDATE paypal_ordenes
+            SET estado = 'CANCELLED',
+                fecha_cancelacion = NOW()
+            WHERE id = %s
+        """, (registro['id'],))
+
+        conexion.commit()
+
+        return jsonify({
+            'success': True,
+            'estado': 'CANCELLED',
+            'message': 'Orden cancelada correctamente.'
+        })
+
+    except Exception:
+
+        if conexion:
+            conexion.rollback()
+
+        app.logger.exception(
+            'Error cancelando orden PayPal.'
+        )
+
+        return jsonify({
+            'success': False,
+            'message': 'No fue posible cancelar la orden.'
+        }), 503
+
+    finally:
+
+        if cursor:
+            cursor.close()
+
+        if conexion:
+            conexion.close()
+
+
+# ============================================================
+# FIN - WEBHOOK DE PAYPAL
+# ============================================================
+
+
+@app.route('/api/paypal/estado/<order_id>', methods=['GET'])
+def paypal_estado_orden(order_id):
+
+    id_usuario = session.get('id_usuario')
+
+    if not id_usuario:
+        return jsonify({
+            'success': False,
+            'message': 'Debes iniciar sesión.'
+        }), 401
+
+    if (
+        not order_id.isalnum()
+        or len(order_id) > 100
+    ):
+        return jsonify({'success': False}), 400
+
+    conexion = None
+    cursor = None
+
+    try:
+
+        conexion = get_db_connection()
+        cursor = conexion.cursor(dictionary=True)
+
+        cursor.execute("""
+            SELECT
+                paypal_order_id,
+                estado,
+                id_pedido,
+                total,
+                moneda
+            FROM paypal_ordenes
+            WHERE paypal_order_id = %s
+            AND id_usuario = %s
+        """, (order_id, id_usuario))
+
+        registro = cursor.fetchone()
+
+        if not registro:
+
+            return jsonify({
+                'success': False,
+                'message': 'Orden no encontrada.'
+            }), 404
+
+        return jsonify({
+            'success': True,
+            'estado': registro['estado'],
+            'id_pedido': registro['id_pedido'],
+            'total': str(registro['total']),
+            'moneda': registro['moneda']
+        })
+
+    except Exception:
+
+        app.logger.exception(
+            'Error consultando estado PayPal.'
+        )
+
+        return jsonify({
+            'success': False
+        }), 500
+
+    finally:
+
+        if cursor:
+            cursor.close()
+
+        if conexion:
+            conexion.close()
+
+
+# ============================================================
+# KOVA - REGISTRO DE COMPRAS DE PRUEBA
+# ============================================================
+
+@app.route('/api/compras/prueba', methods=['POST'])
+def registrar_compra_prueba():
+
+    # Impedir compras simuladas en producción
+    if KOVA_PRODUCCION or os.getenv(
+        'KOVA_COMPRAS_PRUEBA', 'false'
+    ).lower() != 'true':
+
+        return jsonify({
+            'success': False,
+            'message': 'Las compras de prueba están deshabilitadas.'
+        }), 403
+
+    # Verificar sesión del comprador
+    id_usuario = session.get('id_usuario')
+
+    if not id_usuario:
+        return jsonify({
+            'success': False,
+            'message': 'Debes iniciar sesión para realizar una compra.'
+        }), 401
+
+    # Verificar origen de la solicitud
+    if not origen_autorizado_kova():
+        return jsonify({
+            'success': False,
+            'message': 'Origen no autorizado.'
+        }), 403
+
+    datos = request.get_json(silent=True)
+
+    if not isinstance(datos, dict):
+        return jsonify({
+            'success': False,
+            'message': 'Solicitud no válida.'
+        }), 400
+
+    productos = datos.get('productos')
+
+    if not isinstance(productos, list) or not productos:
+        return jsonify({
+            'success': False,
+            'message': 'El carrito está vacío.'
+        }), 400
+
+    if len(productos) > 100:
+        return jsonify({
+            'success': False,
+            'message': 'Demasiados productos en el carrito.'
+        }), 400
+
+    # Validar y agrupar productos repetidos
+    cantidades = {}
+
+    for producto in productos:
+
+        if not isinstance(producto, dict):
+            return jsonify({
+                'success': False,
+                'message': 'Producto no válido.'
+            }), 400
+
+        id_producto = producto.get('id_producto')
+        cantidad = producto.get('cantidad')
+
+        if (
+            type(id_producto) is not int
+            or type(cantidad) is not int
+            or id_producto <= 0
+            or id_producto > 2147483647
+            or cantidad <= 0
+            or cantidad > 1000
+        ):
+            return jsonify({
+                'success': False,
+                'message': 'Producto o cantidad no válidos.'
+            }), 400
+
+        cantidades[id_producto] = (
+            cantidades.get(id_producto, 0) + cantidad
+        )
+
+        if cantidades[id_producto] > 1000:
+            return jsonify({
+                'success': False,
+                'message': 'Cantidad máxima superada.'
+            }), 400
+
+    conexion = None
+    cursor = None
+
+    try:
+
+        conexion = get_db_connection()
+        conexion.start_transaction()
+
+        cursor = conexion.cursor(dictionary=True)
+
+        # Verificar que la cuenta exista y esté activa
+        cursor.execute("""
+            SELECT id_usuario, estado_cuenta
+            FROM usuarios
+            WHERE id_usuario = %s
+            FOR UPDATE
+        """, (id_usuario,))
+
+        usuario = cursor.fetchone()
+
+        if not usuario or usuario['estado_cuenta'] != 'activo':
+            raise ValueError('La cuenta no está disponible.')
+
+        detalles = []
+
+        subtotal_general = Decimal('0.00')
+        iva_general = Decimal('0.00')
+        total_general = Decimal('0.00')
+
+        # Tasa provisional para compras simuladas
+        tasa_iva = Decimal('0.16')
+
+        # Consultar productos y bloquear existencias
+        for id_producto in sorted(cantidades):
+
+            cantidad = cantidades[id_producto]
+
+            cursor.execute("""
+                SELECT
+                    id_producto,
+                    id_vendedor,
+                    nombre_producto,
+                    precio,
+                    cantidad,
+                    imagen_1
+                FROM productos_vendedor
+                WHERE id_producto = %s
+                FOR UPDATE
+            """, (id_producto,))
+
+            producto = cursor.fetchone()
+
+            if not producto:
+                raise ValueError(
+                    'Uno de los productos ya no está disponible.'
+                )
+
+            if producto['cantidad'] < cantidad:
+                raise ValueError(
+                    f"Existencias insuficientes para "
+                    f"{producto['nombre_producto']}."
+                )
+
+            precio_unitario = Decimal(
+                str(producto['precio'])
+            ).quantize(
+                Decimal('0.01'),
+                rounding=ROUND_HALF_UP
+            )
+
+            if precio_unitario < 0:
+                raise ValueError(
+                    'Se encontró un precio no válido.'
+                )
+
+            subtotal = (
+                precio_unitario * cantidad
+            ).quantize(
+                Decimal('0.01'),
+                rounding=ROUND_HALF_UP
+            )
+
+            iva = (
+                subtotal * tasa_iva
+            ).quantize(
+                Decimal('0.01'),
+                rounding=ROUND_HALF_UP
+            )
+
+            total = subtotal + iva
+
+            detalles.append({
+                'id_producto': id_producto,
+                'id_vendedor': producto['id_vendedor'],
+                'nombre_producto': producto['nombre_producto'],
+                'imagen_producto': producto['imagen_1'],
+                'cantidad': cantidad,
+                'precio_unitario': precio_unitario,
+                'subtotal': subtotal,
+                'iva': iva,
+                'total': total
+            })
+
+            subtotal_general += subtotal
+            iva_general += iva
+            total_general += total
+
+        if total_general > Decimal('9999999999.99'):
+            raise ValueError('El importe supera el límite permitido.')
+
+        # Referencia exclusiva para la compra simulada
+        referencia_pago = f'PRUEBA-{uuid4().hex}'
+
+        # Registrar encabezado del pedido
+        cursor.execute("""
+            INSERT INTO pedidos (
+                id_usuario,
+                subtotal,
+                iva,
+                total,
+                moneda,
+                metodo_pago,
+                referencia_pago,
+                estado_pago,
+                estado_pedido,
+                fecha_pago
+            )
+            VALUES (
+                %s, %s, %s, %s,
+                'MXN',
+                'prueba',
+                %s,
+                'pagado',
+                'confirmado',
+                NOW()
+            )
+        """, (
+            id_usuario,
+            subtotal_general,
+            iva_general,
+            total_general,
+            referencia_pago
+        ))
+
+        id_pedido = cursor.lastrowid
+
+        # Registrar cada producto comprado
+        for detalle in detalles:
+
+            cursor.execute("""
+                INSERT INTO detalle_pedido (
+                    id_pedido,
+                    id_producto,
+                    id_vendedor,
+                    nombre_producto,
+                    imagen_producto,
+                    cantidad,
+                    precio_unitario,
+                    subtotal,
+                    iva,
+                    total,
+                    estado_entrega
+                )
+                VALUES (
+                    %s, %s, %s, %s, %s,
+                    %s, %s, %s, %s, %s,
+                    'pendiente'
+                )
+            """, (
+                id_pedido,
+                detalle['id_producto'],
+                detalle['id_vendedor'],
+                detalle['nombre_producto'],
+                detalle['imagen_producto'],
+                detalle['cantidad'],
+                detalle['precio_unitario'],
+                detalle['subtotal'],
+                detalle['iva'],
+                detalle['total']
+            ))
+
+            # Descontar existencias
+            cursor.execute("""
+                UPDATE productos_vendedor
+                SET cantidad = cantidad - %s
+                WHERE id_producto = %s
+                AND cantidad >= %s
+            """, (
+                detalle['cantidad'],
+                detalle['id_producto'],
+                detalle['cantidad']
+            ))
+
+            if cursor.rowcount != 1:
+                raise ValueError(
+                    'No fue posible actualizar las existencias.'
+                )
+
+        # Confirmar todas las operaciones
+        conexion.commit()
+
+        return jsonify({
+            'success': True,
+            'status': 'success',
+            'message': 'Compra de prueba registrada correctamente.',
+            'id_pedido': id_pedido,
+            'referencia_pago': referencia_pago,
+            'subtotal': str(subtotal_general),
+            'iva': str(iva_general),
+            'total': str(total_general),
+            'moneda': 'MXN',
+            'modo_prueba': True
+        }), 201
+
+    except (ValueError, InvalidOperation) as error:
+
+        if conexion:
+            conexion.rollback()
+
+        return jsonify({
+            'success': False,
+            'message': str(error)
+        }), 400
+
+    except Exception:
+
+        if conexion:
+            conexion.rollback()
+
+        app.logger.exception(
+            'Error al registrar compra de prueba en KOVA'
+        )
+
+        return jsonify({
+            'success': False,
+            'message': 'No fue posible registrar la compra.'
+        }), 500
+
+    finally:
+
+        if cursor:
+            cursor.close()
+
+        if conexion:
+            conexion.close()
+
+
 
 
 # -------------------------------------------------------------------
@@ -1185,6 +3382,140 @@ def perfil_usuario():
         return redirect('/login')
 
     return render_template('perfil.html')
+
+
+
+# ============================================================
+# KOVA - CONSULTAR PRODUCTOS COMPRADOS
+# ============================================================
+
+@app.route('/api/perfil/compras', methods=['GET'])
+def consultar_compras_perfil():
+
+    id_usuario = session.get('id_usuario')
+
+    if not id_usuario:
+        return jsonify({
+            'success': False,
+            'message': 'Debes iniciar sesión.'
+        }), 401
+
+    conexion = None
+    cursor = None
+
+    try:
+
+        conexion = get_db_connection()
+        cursor = conexion.cursor(dictionary=True)
+
+        # Verificar estado de la cuenta
+        cursor.execute("""
+            SELECT estado_cuenta
+            FROM usuarios
+            WHERE id_usuario = %s
+        """, (id_usuario,))
+
+        usuario = cursor.fetchone()
+
+        if not usuario or usuario['estado_cuenta'] != 'activo':
+            return jsonify({
+                'success': False,
+                'message': 'Cuenta no disponible.'
+            }), 403
+
+        # Consultar únicamente las compras del usuario
+        cursor.execute("""
+            SELECT
+                p.id_pedido,
+                p.fecha_compra,
+                p.fecha_pago,
+                p.moneda,
+                p.metodo_pago,
+                p.estado_pago,
+                p.estado_pedido,
+                d.id_detalle,
+                d.id_producto,
+                d.id_vendedor,
+                d.nombre_producto,
+                d.imagen_producto,
+                d.cantidad,
+                d.precio_unitario,
+                d.subtotal,
+                d.iva,
+                d.total,
+                d.estado_entrega,
+                u.nombre_completo AS nombre_vendedor
+            FROM pedidos AS p
+
+            INNER JOIN detalle_pedido AS d
+                ON p.id_pedido = d.id_pedido
+
+            INNER JOIN usuarios AS u
+                ON d.id_vendedor = u.id_usuario
+
+            WHERE p.id_usuario = %s
+                AND p.estado_pago IN (
+                    'pagado',
+                    'reembolsado'
+                )
+
+            ORDER BY
+                p.fecha_compra DESC,
+                d.id_detalle DESC
+        """, (id_usuario,))
+
+        compras = cursor.fetchall()
+
+        for compra in compras:
+
+            for campo in [
+                'precio_unitario',
+                'subtotal',
+                'iva',
+                'total'
+            ]:
+
+                if compra.get(campo) is not None:
+                    compra[campo] = str(compra[campo])
+
+            for campo in [
+                'fecha_compra',
+                'fecha_pago'
+            ]:
+
+                if compra.get(campo):
+                    compra[campo] = compra[campo].isoformat()
+
+            compra['modo_prueba'] = (
+                compra['metodo_pago'] == 'prueba'
+            )
+
+        return jsonify({
+            'success': True,
+            'compras': compras,
+            'total_registros': len(compras)
+        }), 200
+
+    except Exception:
+
+        app.logger.exception(
+            'Error al consultar compras del perfil'
+        )
+
+        return jsonify({
+            'success': False,
+            'message': 'No fue posible consultar las compras.'
+        }), 500
+
+    finally:
+
+        if cursor:
+            cursor.close()
+
+        if conexion:
+            conexion.close()
+
+
 
 
 # ============================================================
@@ -1784,5 +4115,72 @@ def eliminar_mascota_perfil(id_mascota):
             conexion.close()
 
 
+# ============================================================
+# KOVA - CONCILIACION ADMINISTRATIVA
+# ============================================================
+
+@app.cli.command('conciliar-paypal')
+def conciliar_paypal_cli():
+
+    conexion = get_db_connection()
+    cursor = conexion.cursor(dictionary=True)
+
+    try:
+
+        cursor.execute("""
+            SELECT paypal_order_id
+            FROM paypal_ordenes
+            WHERE estado IN (
+                'CAPTURING',
+                'PENDING',
+                'COMPLETED',
+                'PARTIALLY_REFUNDED'
+            )
+            ORDER BY fecha_actualizacion ASC
+        """)
+
+        ordenes = cursor.fetchall()
+
+    finally:
+
+        cursor.close()
+        conexion.close()
+
+    procesadas = 0
+    errores = 0
+
+    for registro in ordenes:
+
+        order_id = registro['paypal_order_id']
+
+        try:
+
+            resultado = paypal_conciliar_orden(
+                order_id
+            )
+
+            print(
+                order_id,
+                resultado.get('estado')
+            )
+
+            procesadas += 1
+
+        except Exception:
+
+            errores += 1
+
+            app.logger.exception(
+                'Error conciliando orden %s',
+                order_id
+            )
+
+    print(
+        f'Órdenes consultadas: {procesadas}. '
+        f'Errores: {errores}.'
+    )
+
+
+
 if __name__ == '__main__':
-    app.run(host='0.0.0.0', port=5000, debug=True)
+    app.run(host='0.0.0.0', port=5000, debug=False)

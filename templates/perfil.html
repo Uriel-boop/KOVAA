@@ -1294,6 +1294,112 @@ body {
 
 }
 
+/* ==========================================
+   KOVA - ESTADOS DEL HISTORIAL DE COMPRAS
+========================================== */
+
+.compra-numero-pedido {
+    display: block;
+    margin-bottom: 8px;
+    color: var(--primary-accent);
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.compra-informacion strong {
+    color: var(--primary-text);
+}
+
+.compra-estado[data-estado="pendiente"] {
+    background: #FFF4DB;
+    color: #92600A;
+}
+
+.compra-estado[data-estado="en_preparacion"] {
+    background: #E0F2FE;
+    color: #0369A1;
+}
+
+.compra-estado[data-estado="enviado"] {
+    background: #EDE9FE;
+    color: #6D28D9;
+}
+
+.compra-estado[data-estado="entregado"] {
+    background: #DCFCE7;
+    color: #166534;
+}
+
+.compra-estado[data-estado="cancelado"] {
+    background: #FEE2E2;
+    color: #B91C1C;
+}
+
+.compra-prueba {
+    display: inline-block;
+    margin-top: 8px;
+    margin-left: 5px;
+    padding: 6px 10px;
+    border-radius: 20px;
+    background: var(--soft-pink);
+    color: var(--brand-identity-hover);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.compras-vacio {
+    grid-column: 1 / -1;
+    padding: 25px 15px;
+    border: 1px dashed var(--border-color);
+    border-radius: 15px;
+    text-align: center;
+    background: var(--bg-gradient-turq);
+}
+
+.compras-mensaje {
+    color: var(--body-text);
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+.compras-ir-catalogo {
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 44px;
+    padding: 12px 20px;
+    margin-top: 10px;
+    border-radius: 10px;
+    background: var(--primary-accent);
+    color: var(--white-pure);
+    text-decoration: none;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.compras-ir-catalogo:hover {
+    background: var(--primary-accent-hover);
+}
+
+@media (max-width: 480px) {
+
+    .compra-prueba {
+        margin-left: 0;
+    }
+
+    .compra-informacion p {
+        font-size: 12px;
+    }
+
+    .compra-precio {
+        font-size: 17px !important;
+    }
+
+    .compras-ir-catalogo {
+        width: 100%;
+    }
+}
+
     </style>
     <link rel="stylesheet"
       href="{{ url_for('static', filename='css/temporadas.css', v='20261201-1') }}">
@@ -2081,6 +2187,317 @@ const esBase64 =
             return '';
         }
 
+        // ==========================================
+        // KOVA - HISTORIAL DE PRODUCTOS COMPRADOS
+        // ==========================================
+
+        async function cargarProductosComprados() {
+
+            const seccion = obtener('seccionProductosComprados');
+            const contenedor = obtener('listaProductosComprados');
+            const contador = obtener('totalProductosComprados');
+
+            seccion.hidden = false;
+
+            contenedor.textContent = 'Cargando tus compras...';
+            contador.textContent = '...';
+
+            try {
+
+                const respuesta = await fetch(
+                    '/api/perfil/compras',
+                    {
+                        method: 'GET',
+                        credentials: 'same-origin',
+                        cache: 'no-store'
+                    }
+                );
+
+                if (respuesta.status === 401) {
+                    window.location.replace('/login');
+                    return;
+                }
+
+                const datos = await respuesta.json();
+
+                if (!respuesta.ok || !datos.success) {
+
+                    throw new Error(
+                        datos.message ||
+                        'No fue posible consultar tus compras.'
+                    );
+
+                }
+
+                const compras = datos.compras || [];
+
+                contador.textContent =
+                    compras.length === 1
+                        ? '1 producto'
+                        : `${compras.length} productos`;
+
+                contenedor.replaceChildren();
+
+                // Usuario sin compras registradas
+
+                if (compras.length === 0) {
+
+                    const mensaje = document.createElement('p');
+
+                    mensaje.className = 'compras-mensaje';
+
+                    mensaje.textContent =
+                        'Todavía no tienes productos comprados en KOVA.';
+
+                    const enlace = document.createElement('a');
+
+                    enlace.href = '/catalogo';
+                    enlace.className = 'compras-ir-catalogo';
+                    enlace.textContent = 'Explorar productos';
+
+                    const vacio = document.createElement('div');
+
+                    vacio.className = 'compras-vacio';
+
+                    vacio.append(mensaje, enlace);
+
+                    contenedor.appendChild(vacio);
+
+                    return;
+                }
+
+                // Formato de moneda mexicana
+
+                const formatoMoneda = new Intl.NumberFormat(
+                    'es-MX',
+                    {
+                        style: 'currency',
+                        currency: 'MXN'
+                    }
+                );
+
+                const estadosEntrega = {
+                    pendiente: 'Pendiente',
+                    en_preparacion: 'En preparación',
+                    enviado: 'Enviado',
+                    entregado: 'Entregado',
+                    cancelado: 'Cancelado'
+                };
+
+                const estadosPago = {
+                    pendiente: 'Pendiente',
+                    pagado: 'Pagado',
+                    rechazado: 'Rechazado',
+                    reembolsado: 'Reembolsado'
+                };
+
+                compras.forEach(compra => {
+
+                    const tarjeta = document.createElement('article');
+
+                    tarjeta.className = 'compra-tarjeta';
+
+                    // ======================================
+                    // FOTOGRAFÍA DEL PRODUCTO
+                    // ======================================
+
+                    function crearAlternativaFoto() {
+
+                        const alternativa =
+                            document.createElement('div');
+
+                        alternativa.className = 'compra-sin-foto';
+
+                        alternativa.textContent = '📦';
+
+                        return alternativa;
+                    }
+
+                    let foto;
+
+                    const ruta = rutaImagenActivo(
+                        compra.imagen_producto
+                    );
+
+                    if (ruta) {
+
+                        foto = document.createElement('img');
+
+                        foto.className = 'compra-foto';
+                        foto.src = ruta;
+
+                        foto.alt =
+                            compra.nombre_producto || 'Producto comprado';
+
+                        foto.loading = 'lazy';
+
+                        foto.onerror = function () {
+
+                            this.replaceWith(
+                                crearAlternativaFoto()
+                            );
+
+                        };
+
+                    } else {
+
+                        foto = crearAlternativaFoto();
+
+                    }
+
+                    // ======================================
+                    // INFORMACIÓN DEL PRODUCTO
+                    // ======================================
+
+                    const informacion =
+                        document.createElement('div');
+
+                    informacion.className = 'compra-informacion';
+
+                    const pedido = document.createElement('span');
+
+                    pedido.className = 'compra-numero-pedido';
+
+                    pedido.textContent =
+                        'Pedido #' +
+                        String(compra.id_pedido).padStart(6, '0');
+
+                    const nombre = document.createElement('h3');
+
+                    nombre.textContent =
+                        compra.nombre_producto || 'Producto';
+
+                    informacion.append(pedido, nombre);
+
+                    function agregarDato(etiqueta, valor) {
+
+                        const parrafo =
+                            document.createElement('p');
+
+                        const titulo =
+                            document.createElement('strong');
+
+                        titulo.textContent = etiqueta + ': ';
+
+                        parrafo.append(
+                            titulo,
+                            String(valor ?? 'No disponible')
+                        );
+
+                        informacion.appendChild(parrafo);
+                    }
+
+                    agregarDato(
+                        'Vendedor',
+                        compra.nombre_vendedor
+                    );
+
+                    agregarDato(
+                        'Cantidad',
+                        compra.cantidad
+                    );
+
+                    agregarDato(
+                        'Precio unitario',
+                        formatoMoneda.format(
+                            compra.precio_unitario
+                        )
+                    );
+
+                    // Fecha de compra
+
+                    const fecha = new Date(compra.fecha_compra);
+
+                    agregarDato(
+                        'Fecha de compra',
+                        Number.isNaN(fecha.getTime())
+                            ? 'No disponible'
+                            : fecha.toLocaleDateString('es-MX')
+                    );
+
+                    agregarDato(
+                        'Subtotal',
+                        formatoMoneda.format(compra.subtotal)
+                    );
+
+                    agregarDato(
+                        'IVA',
+                        formatoMoneda.format(compra.iva)
+                    );
+
+                    const precio = document.createElement('p');
+
+                    precio.className = 'compra-precio';
+
+                    precio.textContent =
+                        'Total: ' +
+                        formatoMoneda.format(compra.total) +
+                        ' MXN';
+
+                    informacion.appendChild(precio);
+
+                    // ======================================
+                    // ESTADO DEL PAGO
+                    // ======================================
+
+                    agregarDato(
+                        'Estado del pago',
+                        compra.modo_prueba
+                            ? 'Simulado - ' +
+                            (estadosPago[compra.estado_pago] ||
+                            compra.estado_pago)
+                            : estadosPago[compra.estado_pago] ||
+                            compra.estado_pago
+                    );
+
+                    // ======================================
+                    // ESTADO DE ENTREGA
+                    // ======================================
+
+                    const estado = document.createElement('span');
+
+                    estado.className = 'compra-estado';
+
+                    estado.dataset.estado =
+                        compra.estado_entrega || 'pendiente';
+
+                    estado.textContent =
+                        estadosEntrega[compra.estado_entrega] ||
+                        'Pendiente';
+
+                    informacion.appendChild(estado);
+
+                    // Identificar compras simuladas
+
+                    if (compra.modo_prueba) {
+
+                        const prueba =
+                            document.createElement('span');
+
+                        prueba.className = 'compra-prueba';
+
+                        prueba.textContent = 'Compra de prueba';
+
+                        informacion.appendChild(prueba);
+                    }
+
+                    tarjeta.append(foto, informacion);
+
+                    contenedor.appendChild(tarjeta);
+
+                });
+
+            } catch (error) {
+
+                contador.textContent = '—';
+
+                contenedor.textContent =
+                    error.message ||
+                    'No fue posible cargar tus compras.';
+
+            }
+        }
+
 
         async function cargarPerfil() {
             try {
@@ -2132,28 +2549,35 @@ const esBase64 =
 
                 if (tipo.includes('vendedor')) {
 
-                    obtener('volver').href = '/vendedor';
+                obtener('volver').href = '/vendedor';
 
-                    await cargarActivosComerciales(tipo);
+                obtener('seccionProductosComprados').hidden = true;
 
-                } else if (tipo.includes('prestador')) {
+                await cargarActivosComerciales(tipo);
 
-                    obtener('volver').href = '/prestador';
+            } else if (tipo.includes('prestador')) {
 
-                    await cargarActivosComerciales(tipo);
+                obtener('volver').href = '/prestador';
 
-                } else {
+                obtener('seccionProductosComprados').hidden = true;
 
-                    obtener('volver').href = '/usuarios';
+                await cargarActivosComerciales(tipo);
 
-                    obtener('tituloActivos').textContent =
-                        'Mis integrantes de la familia';
+            } else {
 
-                    obtener('descripcionActivos').textContent =
-                        'Integrantes registrad@s en mi cuenta KOVA.';
+                obtener('volver').href = '/usuarios';
 
-                    await cargarMascotasPerfil();
-                }
+                obtener('tituloActivos').textContent =
+                    'Mis integrantes de la familia';
+
+                obtener('descripcionActivos').textContent =
+                    'Integrantes registrad@s en mi cuenta KOVA.';
+
+                await Promise.all([
+                    cargarMascotasPerfil(),
+                    cargarProductosComprados()
+                ]);
+            }
 
                 // Mostrar foto si existe y está en static
                 // Recuperar la foto guardada en MySQL

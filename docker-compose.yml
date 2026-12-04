@@ -21,6 +21,17 @@ services:
       - KOVA_HTTPS=${KOVA_HTTPS:-false}
       - KOVA_TRUST_PROXY=${KOVA_TRUST_PROXY:-false}
       - KOVA_ALLOWED_ORIGIN=${KOVA_ALLOWED_ORIGIN:-}
+      - KOVA_COMPRAS_PRUEBA=${KOVA_COMPRAS_PRUEBA:-false}
+      - KOVA_PAGOS_HABILITADOS=${KOVA_PAGOS_HABILITADOS:-false}
+
+      # Configuración de correo
+      - MAIL_PASSWORD=${MAIL_PASSWORD}
+
+      # Configuración de PayPal
+      - PAYPAL_CLIENT_ID=${PAYPAL_CLIENT_ID}
+      - PAYPAL_CLIENT_SECRET=${PAYPAL_CLIENT_SECRET}
+      - PAYPAL_WEBHOOK_ID=${PAYPAL_WEBHOOK_ID}
+      - PAYPAL_MODE=${PAYPAL_MODE:-sandbox}
 
     volumes:
       - kova_uploads:/app/static/uploads
