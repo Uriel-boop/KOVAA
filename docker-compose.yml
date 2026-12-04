@@ -33,10 +33,13 @@ services:
       - PAYPAL_WEBHOOK_ID=${PAYPAL_WEBHOOK_ID}
       - PAYPAL_MODE=${PAYPAL_MODE:-sandbox}
 
+    
     volumes:
       - kova_uploads:/app/static/uploads
       - kova_perfiles:/app/static/uploads/perfiles
       - kova_generados:/app/static/generados
+      - kova_modelos_ia:/root/.u2net
+
 
     networks:
       - kova-network
@@ -45,7 +48,9 @@ networks:
   kova-network:
     driver: bridge
 
+
 volumes:
   kova_uploads:
   kova_perfiles:
   kova_generados:
+  kova_modelos_ia:

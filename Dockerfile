@@ -22,4 +22,5 @@ COPY . .
 EXPOSE 5000
 
 # Comando para ejecutar la aplicación con Gunicorn en producción
-CMD ["gunicorn", "--bind", "0.0.0.0:5000", "--workers", "3", "--timeout", "120", "app:app"]
+
+CMD ["gunicorn", "--bind", "0.0.0.0:5000", "--workers", "1", "--worker-class", "gthread", "--threads", "4", "--timeout", "300", "--graceful-timeout", "60", "--access-logfile", "-", "--error-logfile", "-", "app:app"]
