@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Suscripciones | KOVA</title>
     <!-- SDK de PayPal -->
-    <script src="https://www.paypal.com/sdk/js?client-id=sb&currency=MXN"></script>
+    
     <style>
         :root {
             /* PALETA OFICIAL KOVA */
@@ -632,6 +632,40 @@
     }
 
 }
+
+/* ==================================================
+   PASARELA DE SUSCRIPCIONES KOVA
+   ================================================== */
+
+#modal-pago .modal-content {
+    max-height: 90vh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+#paypal-button-container {
+    width: 100%;
+    min-width: 0;
+}
+
+#mensaje-pago-suscripcion {
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 600px) {
+
+    #modal-pago .modal-content {
+        width: 94%;
+        max-height: 88vh;
+        padding: 20px;
+        box-sizing: border-box;
+    }
+
+    #paypal-button-container {
+        width: 100%;
+    }
+
+}
     </style>
     <!-- Estilos de ambientación mensual KOVA -->
     <link rel="stylesheet" href="{{ url_for('static', filename='css/temporadas.css', v='20261116-2') }}">
@@ -673,7 +707,9 @@
                 <div class="pricing-card" id="card-individual">
                     <div class="plan-header">
                         <h2>Plan Individual</h2>
-                        <div class="plan-price">$80 <span>MXN / mes</span></div>
+                        <div class="plan-price" id="precio-individual">
+                            $1.00 <span>MXN / mes</span>
+                        </div>
                     </div>
                     <ul class="plan-features">
                         <li>Permite registrar de 1 a 3 mascotas.</li>
@@ -682,7 +718,10 @@
                         <li>Rastreo limitado a las 3 mascotas registradas.</li>
                     </ul>
                     <div id="action-individual">
-                        <button class="btn-subscribe" onclick="abrirPasarela('Plan Individual', 80)">Suscribirme</button>
+                        <button class="btn-subscribe"
+                                onclick="abrirPasarela('individual')">
+                            Suscribirme
+                        </button>
                     </div>
                 </div>
 
@@ -691,7 +730,9 @@
                     <div class="badge-popular">Más Popular</div>
                     <div class="plan-header">
                         <h2>Plan Familiar</h2>
-                        <div class="plan-price">$120 <span>MXN / mes</span></div>
+                        <div class="plan-price" id="precio-familiar">
+                            $1.50 <span>MXN / mes</span>
+                        </div>
                     </div>
                     <ul class="plan-features">
                         <li>Permite registrar de 4 a 7 mascotas.</li>
@@ -701,7 +742,10 @@
                         <li>Permite compartir información con su veterinario (permiso para 1 persona adicional con costo extra para consultar y agregar datos).</li>
                     </ul>
                     <div id="action-familiar">
-                        <button class="btn-subscribe" onclick="abrirPasarela('Plan Familiar', 120)">Suscribirme</button>
+                        <button class="btn-subscribe"
+                                onclick="abrirPasarela('familiar')">
+                            Suscribirme
+                        </button>
                     </div>
                 </div>
 
@@ -709,7 +753,9 @@
                 <div class="pricing-card" id="card-gran-familia">
                     <div class="plan-header">
                         <h2>Plan Premier</h2>
-                        <div class="plan-price">$300 <span>MXN / mes</span></div>
+                        <div class="plan-price" id="precio-premier">
+                            $2.00 <span>MXN / mes</span>
+                        </div>
                     </div>
                     <ul class="plan-features">
                         <li>Permite registrar de 10 hasta 30 mascotas.</li>
@@ -719,7 +765,10 @@
                         <li>Permite compartir información con su veterinario (permiso para 1 persona adicional sin costo para consultar y agregar datos).</li>
                     </ul>
                     <div id="action-gran-familia">
-                        <button class="btn-subscribe" onclick="abrirPasarela('Plan Premier', 300)">Suscribirme</button>
+                        <button class="btn-subscribe"
+                                onclick="abrirPasarela('premier')">
+                            Suscribirme
+                        </button>
                     </div>
                 </div>
 
@@ -737,7 +786,25 @@
                 Selecciona tu método de pago para activar tu plan en KOVA:
             </p>
             
+            <div id="mensaje-pago-suscripcion"
+                role="status"
+                style="margin-bottom: 15px;
+                        font-size: 0.90rem;
+                        color: #4A5568;
+                        text-align: center;">
+            </div>
+
             <div id="paypal-button-container"></div>
+
+            <p style="font-size: 0.78rem;
+                    color: #4A5568;
+                    text-align: center;
+                    margin-top: 15px;">
+                Los pagos se procesan mediante PayPal.
+                KOVA no almacena los datos de tu tarjeta.
+                La suscripción tiene una vigencia de un mes
+                y no se renueva automáticamente.
+            </p>
         </div>
     </div>
 
@@ -752,99 +819,698 @@
     </footer>
 
 
+    
     <script>
-        let planSeleccionado = "";
-        let precioSeleccionado = 0;
 
-        document.addEventListener('DOMContentLoaded', () => {
-            verificarSuscripcionActual();
-        });
+    // ==========================================================
+    // KOVA - SUSCRIPCIONES Y PAYPAL
+    // ==========================================================
 
-        // Verificar e ilustrar el plan activo guardado
-        function verificarSuscripcionActual() {
-            const planGuardado = localStorage.getItem('kova_plan_activo');
-            if (planGuardado) {
-                const plan = JSON.parse(planGuardado);
-                document.getElementById('current-plan-name').textContent = plan.nombre + " ($" + plan.precio + " MXN/mes)";
-                document.getElementById('status-badge').style.display = 'inline-block';
-                document.getElementById('subscription-expiration').textContent = "Renovación: " + plan.fecha;
+    let planSeleccionado = null;
+    let configuracionSuscripciones = null;
+    let paypalSDKPromise = null;
+    let botonesSuscripcion = null;
+    let procesandoSuscripcion = false;
 
-                // Deshabilitar botón del plan contratado
-                if (plan.nombre === 'Plan Individual') {
-                    document.getElementById('action-individual').innerHTML = '<button class="btn-current-plan" disabled>Tu Plan Actual</button>';
-                } else if (plan.nombre === 'Plan Familiar') {
-                    document.getElementById('action-familiar').innerHTML = '<button class="btn-current-plan" disabled>Tu Plan Actual</button>';
-                } else if (plan.nombre === 'Plan Premier' || plan.nombre === 'Plan Gran Familia') {
-                    document.getElementById('action-gran-familia').innerHTML = '<button class="btn-current-plan" disabled>Tu Plan Actual</button>';
+    const CLAVE_ORDEN_SUSCRIPCION =
+        'kova_paypal_suscripcion_pendiente';
+
+
+    async function peticionSuscripcion(url, datos = null) {
+
+        const opciones = {
+            method: datos === null ? 'GET' : 'POST',
+            credentials: 'same-origin',
+            cache: 'no-store',
+            headers: {
+                'Accept': 'application/json'
+            }
+        };
+
+        if (datos !== null) {
+
+            opciones.headers['Content-Type'] =
+                'application/json';
+
+            opciones.body = JSON.stringify(datos);
+        }
+
+        const respuesta = await fetch(url, opciones);
+
+        const resultado = await respuesta.json();
+
+        if (!respuesta.ok) {
+
+            throw new Error(
+                resultado.message ||
+                'No fue posible completar la solicitud.'
+            );
+        }
+
+        return resultado;
+    }
+
+
+    // ==========================================================
+    // MENSAJES DE LA PASARELA
+    // ==========================================================
+
+    function mensajeSuscripcion(texto, error = false) {
+
+        const elemento = document.getElementById(
+            'mensaje-pago-suscripcion'
+        );
+
+        if (elemento) {
+
+            elemento.textContent = texto;
+
+            elemento.style.color = error
+                ? '#DC2626'
+                : '#008BA3';
+        }
+    }
+
+
+    // ==========================================================
+    // CARGAR CONFIGURACION DESDE EL SERVIDOR
+    // ==========================================================
+
+    async function obtenerConfiguracionSuscripciones() {
+
+        if (configuracionSuscripciones) {
+
+            return configuracionSuscripciones;
+        }
+
+        const resultado = await peticionSuscripcion(
+            '/api/suscripciones/configuracion'
+        );
+
+        if (!resultado.success || !resultado.client_id) {
+
+            throw new Error(
+                'PayPal no está configurado.'
+            );
+        }
+
+        configuracionSuscripciones = resultado;
+
+        Object.entries(resultado.planes).forEach(
+            ([clave, plan]) => {
+
+                const elemento = document.getElementById(
+                    'precio-' + clave
+                );
+
+                if (elemento) {
+
+                    elemento.textContent =
+                        '$' + Number(plan.precio).toFixed(2);
+
+                    const unidad =
+                        document.createElement('span');
+
+                    unidad.textContent = ' MXN / mes';
+
+                    elemento.appendChild(unidad);
                 }
             }
+        );
+
+        return resultado;
+    }
+
+
+    // ==========================================================
+    // CARGAR SDK DE PAYPAL
+    // ==========================================================
+
+    async function cargarSDKSuscripciones(clientId) {
+
+        if (window.paypal && window.paypal.Buttons) {
+
+            return;
         }
 
-        // Mostrar Pasarela
-        function abrirPasarela(nombrePlan, precio) {
-            planSeleccionado = nombrePlan;
-            precioSeleccionado = precio;
+        if (paypalSDKPromise) {
 
-            document.getElementById('modal-plan-title').textContent = 'Suscribirse a: ' + nombrePlan;
-            document.getElementById('modal-plan-price').textContent = '$' + precio + ' MXN / mes';
-            document.getElementById('modal-pago').style.display = 'flex';
+            return paypalSDKPromise;
+        }
 
-            // Limpiar botones previos de PayPal
-            document.getElementById('paypal-button-container').innerHTML = '';
+        paypalSDKPromise = new Promise(
+            (resolve, reject) => {
 
-            // Renderizar Botones de PayPal
-            paypal.Buttons({
-                createOrder: function(data, actions) {
-                    return actions.order.create({
-                        purchase_units: [{
-                            description: 'Suscripción KOVA - ' + planSeleccionado,
-                            amount: {
-                                currency_code: 'MXN',
-                                value: precioSeleccionado.toString()
+                const script =
+                    document.createElement('script');
+
+                const parametros = new URLSearchParams({
+                    'client-id': clientId,
+                    currency: 'MXN',
+                    intent: 'capture',
+                    components: 'buttons'
+                });
+
+                script.src =
+                    'https://www.paypal.com/sdk/js?' +
+                    parametros.toString();
+
+                script.onload = resolve;
+
+                script.onerror = () => {
+
+                    script.remove();
+
+                    paypalSDKPromise = null;
+
+                    reject(
+                        new Error(
+                            'No fue posible cargar PayPal.'
+                        )
+                    );
+                };
+
+                document.head.appendChild(script);
+            }
+        );
+
+        return paypalSDKPromise;
+    }
+
+
+    // ==========================================================
+    // CONSULTAR PLAN ACTIVO EN MYSQL
+    // ==========================================================
+
+    async function verificarSuscripcionActual() {
+
+        try {
+
+            const resultado = await peticionSuscripcion(
+                '/api/suscripciones/actual'
+            );
+
+            const nombre = document.getElementById(
+                'current-plan-name'
+            );
+
+            const insignia = document.getElementById(
+                'status-badge'
+            );
+
+            const vencimiento = document.getElementById(
+                'subscription-expiration'
+            );
+
+            if (!resultado.activa) {
+
+                nombre.textContent =
+                    'Plan Gratuito / Sin Suscripción Activa';
+
+                insignia.style.display = 'none';
+
+                vencimiento.textContent = '';
+
+                return;
+            }
+
+            const suscripcion = resultado.suscripcion;
+
+            const nombres = {
+                individual: 'Plan Individual',
+                familiar: 'Plan Familiar',
+                premier: 'Plan Premier'
+            };
+
+            nombre.textContent =
+                (nombres[suscripcion.plan] ||
+                suscripcion.plan) +
+                ' ($' +
+                Number(suscripcion.importe).toFixed(2) +
+                ' MXN/mes)';
+
+            insignia.style.display = 'inline-block';
+
+            vencimiento.textContent =
+                'Vigente hasta: ' +
+                new Date(
+                    suscripcion.fecha_vencimiento
+                ).toLocaleDateString('es-MX');
+
+            const acciones = {
+                individual: 'action-individual',
+                familiar: 'action-familiar',
+                premier: 'action-gran-familia'
+            };
+
+            const elemento = document.getElementById(
+                acciones[suscripcion.plan]
+            );
+
+            if (elemento) {
+
+                elemento.innerHTML =
+                    '<button class="btn-current-plan" disabled>' +
+                    'Tu Plan Actual</button>';
+            }
+
+        } catch (error) {
+
+            console.error(
+                'Error consultando suscripción:',
+                error
+            );
+
+            document.getElementById(
+                'current-plan-name'
+            ).textContent =
+                'No fue posible consultar tu suscripción.';
+        }
+    }
+
+
+    // ==========================================================
+    // RECUPERAR PAGO PENDIENTE
+    // ==========================================================
+
+    async function recuperarSuscripcionPendiente() {
+
+        const orderId = localStorage.getItem(
+            CLAVE_ORDEN_SUSCRIPCION
+        );
+
+        if (!orderId) {
+
+            return true;
+        }
+
+        const respuesta = await fetch(
+            '/api/suscripciones/estado/' +
+            encodeURIComponent(orderId),
+            {
+                credentials: 'same-origin',
+                cache: 'no-store'
+            }
+        );
+
+        if (respuesta.status === 404) {
+
+            localStorage.removeItem(
+                CLAVE_ORDEN_SUSCRIPCION
+            );
+
+            return true;
+        }
+
+        if (!respuesta.ok) {
+
+            throw new Error(
+                'No fue posible verificar el pago anterior.'
+            );
+        }
+
+        const resultado = await respuesta.json();
+
+        if (resultado.estado_pago === 'pagado') {
+
+            localStorage.removeItem(
+                CLAVE_ORDEN_SUSCRIPCION
+            );
+
+            await verificarSuscripcionActual();
+
+            return false;
+        }
+
+        if (resultado.estado === 'APPROVED') {
+
+            const captura = await peticionSuscripcion(
+                '/api/suscripciones/capturar-orden',
+                { order_id: orderId }
+            );
+
+            if (
+                captura.success &&
+                captura.estado === 'COMPLETED'
+            ) {
+
+                localStorage.removeItem(
+                    CLAVE_ORDEN_SUSCRIPCION
+                );
+
+                await verificarSuscripcionActual();
+
+                return false;
+            }
+
+            throw new Error(
+                'Tu pago anterior sigue pendiente.'
+            );
+        }
+
+        if (
+            ['CREATED', 'PAYER_ACTION_REQUIRED', 'VOIDED',
+            'DECLINED', 'FAILED', 'DENIED', 'REFUNDED']
+                .includes(resultado.estado)
+            || resultado.estado_pago === 'cancelado'
+            || resultado.estado_pago === 'reembolsado'
+        ) {
+
+            localStorage.removeItem(
+                CLAVE_ORDEN_SUSCRIPCION
+            );
+
+            return true;
+        }
+
+        throw new Error(
+            'Existe un pago pendiente de confirmación. ' +
+            'No realices otro pago todavía.'
+        );
+    }
+
+
+    // ==========================================================
+    // ABRIR PASARELA
+    // ==========================================================
+
+    async function abrirPasarela(clavePlan) {
+
+        if (procesandoSuscripcion) {
+
+            return;
+        }
+
+        procesandoSuscripcion = true;
+
+        const modal = document.getElementById(
+            'modal-pago'
+        );
+
+        modal.style.display = 'flex';
+
+        mensajeSuscripcion(
+            'Cargando métodos de pago...'
+        );
+
+        try {
+
+            if (!(await recuperarSuscripcionPendiente())) {
+
+                mensajeSuscripcion(
+                    'Tu pago anterior ya fue confirmado.'
+                );
+
+                return;
+            }
+
+            const configuracion =
+                await obtenerConfiguracionSuscripciones();
+
+            const plan = configuracion.planes[clavePlan];
+
+            if (!plan) {
+
+                throw new Error(
+                    'El plan seleccionado no existe.'
+                );
+            }
+
+            planSeleccionado = clavePlan;
+
+            document.getElementById(
+                'modal-plan-title'
+            ).textContent =
+                'Suscribirse a: Plan ' + plan.nombre;
+
+            document.getElementById(
+                'modal-plan-price'
+            ).textContent =
+                '$' + Number(plan.precio).toFixed(2) +
+                ' MXN / mes';
+
+            if (botonesSuscripcion) {
+
+                await botonesSuscripcion.close();
+
+                botonesSuscripcion = null;
+            }
+
+            document.getElementById(
+                'paypal-button-container'
+            ).innerHTML = '';
+
+            await cargarSDKSuscripciones(
+                configuracion.client_id
+            );
+
+            mensajeSuscripcion('');
+
+            botonesSuscripcion = paypal.Buttons({
+
+                style: {
+                    layout: 'vertical',
+                    color: 'gold',
+                    shape: 'rect',
+                    label: 'paypal'
+                },
+
+                createOrder: async function() {
+
+                    if (procesandoSuscripcion) {
+
+                        throw new Error(
+                            'Existe una operación en proceso.'
+                        );
+                    }
+
+                    procesandoSuscripcion = true;
+
+                    try {
+
+                        if (!(await recuperarSuscripcionPendiente())) {
+
+                            throw new Error(
+                                'El pago anterior ya fue confirmado.'
+                            );
+                        }
+
+                        const orden = await peticionSuscripcion(
+                            '/api/suscripciones/crear-orden',
+                            {
+                                plan: clavePlan
                             }
-                        }]
-                    });
-                },
-                onApprove: function(data, actions) {
-                    return actions.order.capture().then(function(details) {
-                        alert('¡Pago completado con éxito por ' + details.payer.name.given_name + '! Tu ' + planSeleccionado + ' ha sido activado.');
-                        
-                        // Guardar información del plan en el cliente
-                        const fechaExp = new Date();
-                        fechaExp.setMonth(fechaExp.getMonth() + 1);
+                        );
 
-                        const planInfo = {
-                            nombre: planSeleccionado,
-                            precio: precioSeleccionado,
-                            fecha: fechaExp.toLocaleDateString()
-                        };
-                        localStorage.setItem('kova_plan_activo', JSON.stringify(planInfo));
+                        if (!orden.success || !orden.order_id) {
 
-                        cerrarPasarela();
-                        location.reload();
-                    });
+                            throw new Error(
+                                'No fue posible crear la orden.'
+                            );
+                        }
+
+                        localStorage.setItem(
+                            CLAVE_ORDEN_SUSCRIPCION,
+                            orden.order_id
+                        );
+
+                        return orden.order_id;
+
+                    } finally {
+
+                        procesandoSuscripcion = false;
+                    }
                 },
-                onError: function(err) {
-                    console.error("Error en el pago con PayPal:", err);
-                    alert("Ocurrió un error al procesar el pago. Por favor intenta de nuevo.");
+
+                onApprove: async function(data) {
+
+                    procesandoSuscripcion = true;
+
+                    mensajeSuscripcion(
+                        'Confirmando tu pago con PayPal...'
+                    );
+
+                    try {
+
+                        const resultado =
+                            await peticionSuscripcion(
+                                '/api/suscripciones/capturar-orden',
+                                {
+                                    order_id: data.orderID
+                                }
+                            );
+
+                        if (
+                            resultado.success &&
+                            resultado.estado === 'COMPLETED'
+                        ) {
+
+                            localStorage.removeItem(
+                                CLAVE_ORDEN_SUSCRIPCION
+                            );
+
+                            mensajeSuscripcion(
+                                '¡Pago realizado correctamente!'
+                            );
+
+                            await verificarSuscripcionActual();
+
+                            alert(
+                                '¡Pago exitoso! Tu suscripción KOVA ' +
+                                'ha sido activada.'
+                            );
+
+                            window.location.reload();
+
+                        } else {
+
+                            mensajeSuscripcion(
+                                resultado.message ||
+                                'El pago está pendiente de confirmación.',
+                                true
+                            );
+                        }
+
+                    } catch (error) {
+
+                        mensajeSuscripcion(
+                            error.message +
+                            ' No realices otro pago todavía.',
+                            true
+                        );
+
+                    } finally {
+
+                        procesandoSuscripcion = false;
+                    }
+                },
+
+                onCancel: function() {
+
+                    mensajeSuscripcion(
+                        'El proceso de pago fue cancelado.'
+                    );
+                },
+
+                onError: function(error) {
+
+                    console.error(
+                        'Error de PayPal:',
+                        error
+                    );
+
+                    mensajeSuscripcion(
+                        'No fue posible completar el pago. ' +
+                        'Verifica su estado antes de intentarlo nuevamente.',
+                        true
+                    );
                 }
-            }).render('#paypal-button-container');
+            });
+
+            if (!botonesSuscripcion.isEligible()) {
+
+                throw new Error(
+                    'No hay métodos de pago disponibles.'
+                );
+            }
+
+            await botonesSuscripcion.render(
+                '#paypal-button-container'
+            );
+
+        } catch (error) {
+
+            mensajeSuscripcion(
+                error.message,
+                true
+            );
+
+        } finally {
+
+            procesandoSuscripcion = false;
+        }
+    }
+
+
+    // ==========================================================
+    // CERRAR PASARELA
+    // ==========================================================
+
+    function cerrarPasarela() {
+
+        if (procesandoSuscripcion) {
+
+            return;
         }
 
-        function cerrarPasarela() {
-            document.getElementById('modal-pago').style.display = 'none';
-        }
+        document.getElementById(
+            'modal-pago'
+        ).style.display = 'none';
+    }
 
-        function cerrarSesion() {
+
+    // ==========================================================
+    // CERRAR SESION
+    // ==========================================================
+
+    async function cerrarSesion() {
+
+        try {
+
+            await peticionSuscripcion(
+                '/api/logout',
+                {}
+            );
+
             localStorage.removeItem('kova_current_user');
-            alert("Has cerrado sesión exitosamente.");
-            window.location.href = "/login";
-        }
+            localStorage.removeItem('user');
+            localStorage.removeItem('kova_plan_activo');
+            localStorage.removeItem(
+                CLAVE_ORDEN_SUSCRIPCION
+            );
 
-        function toggleCarrito() {
-            alert("Redirigiendo a tu carrito...");
+            window.location.href = '/';
+
+        } catch (error) {
+
+            alert('No fue posible cerrar la sesión.');
         }
+    }
+
+
+    function toggleCarrito() {
+
+        window.location.href = '/catalogo';
+    }
+
+
+    // ==========================================================
+    // INICIALIZACION
+    // ==========================================================
+
+    document.addEventListener(
+        'DOMContentLoaded',
+        async function() {
+
+            localStorage.removeItem('kova_plan_activo');
+
+            await verificarSuscripcionActual();
+
+            try {
+
+                await obtenerConfiguracionSuscripciones();
+
+                await recuperarSuscripcionPendiente();
+
+            } catch (error) {
+
+                console.warn(error.message);
+            }
+        }
+    );
+
     </script>
+
     <!-- Animaciones y festividades de KOVA -->
     <script src="{{ url_for('static', filename='js/temporadas.js', v='20261116-2') }}" defer></script>
     <script src="{{ url_for('static', filename='js/perfil-global.js') }}" defer></script>

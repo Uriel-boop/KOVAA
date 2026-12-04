@@ -2513,6 +2513,35 @@ def paypal_webhook():
                     'success': False
                 }), 400
 
+            registro_suscripcion = buscar_suscripcion_paypal(
+                order_id
+            )
+
+            if registro_suscripcion:
+
+                resultado = conciliar_orden_suscripcion(
+                    order_id
+                )
+
+                if resultado['estado'] in (
+                    'COMPLETED',
+                    'PENDING',
+                    'DECLINED',
+                    'FAILED',
+                    'DENIED',
+                    'REFUNDED',
+                    'REVERSED',
+                    'PARTIALLY_REFUNDED'
+                ):
+
+                    return jsonify({
+                        'success': True
+                    }), 200
+
+                return jsonify({
+                    'success': False
+                }), 503
+
             resultado = paypal_conciliar_orden(
                 order_id
             )
@@ -4329,6 +4358,757 @@ def conciliar_paypal_cli():
         f'Errores: {errores}.'
     )
 
+# ==========================================================
+# CONFIGURACIÓN DE SUSCRIPCIONES KOVA
+# ==========================================================
+
+PLANES_SUSCRIPCIONES = {
+    "individual": {
+        "nombre": "Individual",
+        "precio": Decimal("1.00")
+    },
+    "familiar": {
+        "nombre": "Familiar",
+        "precio": Decimal("1.50")
+    },
+    "premier": {
+        "nombre": "Premier",
+        "precio": Decimal("2.00")
+    }
+}
+
+
+# ==========================================================
+# KOVA - INTEGRACION DE SUSCRIPCIONES CON PAYPAL
+# ==========================================================
+
+PLANES_SUSCRIPCIONES = {
+    "individual": {
+        "nombre": "Individual",
+        "precio": Decimal("1.00")
+    },
+    "familiar": {
+        "nombre": "Familiar",
+        "precio": Decimal("1.50")
+    },
+    "premier": {
+        "nombre": "Premier",
+        "precio": Decimal("2.00")
+    }
+}
+
+
+def suscripciones_pagos_habilitados():
+
+    return (
+        PAYPAL_CONFIGURADO
+        and os.getenv(
+            "KOVA_PAGOS_HABILITADOS", "false"
+        ).lower() == "true"
+    )
+
+
+def buscar_suscripcion_paypal(order_id):
+
+    conexion = get_db_connection()
+    cursor = conexion.cursor(dictionary=True)
+
+    try:
+
+        cursor.execute("""
+            SELECT *
+            FROM suscripciones
+            WHERE paypal_order_id = %s
+        """, (order_id,))
+
+        return cursor.fetchone()
+
+    finally:
+
+        cursor.close()
+        conexion.close()
+
+
+# ==========================================================
+# CONFIGURACION PUBLICA DE SUSCRIPCIONES
+# ==========================================================
+
+@app.route('/api/suscripciones/configuracion', methods=['GET'])
+def configuracion_suscripciones():
+
+    if not session.get('id_usuario'):
+
+        return jsonify({
+            'success': False,
+            'message': 'Debes iniciar sesión.'
+        }), 401
+
+    if not suscripciones_pagos_habilitados():
+
+        return jsonify({
+            'success': False,
+            'message': 'Los pagos no están habilitados.'
+        }), 503
+
+    return jsonify({
+        'success': True,
+        'client_id': PAYPAL_CLIENT_ID,
+        'modo': PAYPAL_MODE,
+        'moneda': 'MXN',
+        'planes': {
+            clave: {
+                'nombre': plan['nombre'],
+                'precio': str(plan['precio'])
+            }
+            for clave, plan in PLANES_SUSCRIPCIONES.items()
+        }
+    })
+
+
+# ==========================================================
+# CONSULTAR SUSCRIPCION ACTIVA
+# ==========================================================
+
+@app.route('/api/suscripciones/actual', methods=['GET'])
+def consultar_suscripcion_actual():
+
+    id_usuario = session.get('id_usuario')
+
+    if not id_usuario:
+
+        return jsonify({
+            'success': False,
+            'message': 'Debes iniciar sesión.'
+        }), 401
+
+    conexion = get_db_connection()
+    cursor = conexion.cursor(dictionary=True)
+
+    try:
+
+        cursor.execute("""
+            SELECT
+                id_suscripcion,
+                plan,
+                importe,
+                moneda,
+                fecha_inicio,
+                fecha_vencimiento
+            FROM suscripciones
+            WHERE id_usuario = %s
+              AND estado_pago = 'pagado'
+              AND fecha_inicio <= UTC_TIMESTAMP()
+              AND fecha_vencimiento > UTC_TIMESTAMP()
+            ORDER BY fecha_inicio DESC,
+                     id_suscripcion DESC
+            LIMIT 1
+        """, (id_usuario,))
+
+        registro = cursor.fetchone()
+
+        if not registro:
+
+            return jsonify({
+                'success': True,
+                'activa': False,
+                'suscripcion': None
+            })
+
+        return jsonify({
+            'success': True,
+            'activa': True,
+            'suscripcion': {
+                'plan': registro['plan'],
+                'importe': str(registro['importe']),
+                'moneda': registro['moneda'],
+                'fecha_inicio':
+                    registro['fecha_inicio'].isoformat() + 'Z',
+                'fecha_vencimiento':
+                    registro['fecha_vencimiento'].isoformat() + 'Z'
+            }
+        })
+
+    finally:
+
+        cursor.close()
+        conexion.close()
+
+
+# ==========================================================
+# CREAR ORDEN DE SUSCRIPCION
+# ==========================================================
+
+@app.route('/api/suscripciones/crear-orden', methods=['POST'])
+def crear_orden_suscripcion():
+
+    import uuid
+
+    id_usuario = session.get('id_usuario')
+
+    if not id_usuario:
+
+        return jsonify({
+            'success': False,
+            'message': 'Debes iniciar sesión.'
+        }), 401
+
+    if not origen_autorizado_kova():
+
+        return jsonify({
+            'success': False,
+            'message': 'Origen no autorizado.'
+        }), 403
+
+    if not suscripciones_pagos_habilitados():
+
+        return jsonify({
+            'success': False,
+            'message': 'Los pagos no están habilitados.'
+        }), 503
+
+    datos = request.get_json(silent=True)
+
+    if not isinstance(datos, dict):
+
+        return jsonify({
+            'success': False,
+            'message': 'Solicitud no válida.'
+        }), 400
+
+    clave_plan = str(
+        datos.get('plan', '')
+    ).strip().lower()
+
+    plan = PLANES_SUSCRIPCIONES.get(clave_plan)
+
+    if not plan:
+
+        return jsonify({
+            'success': False,
+            'message': 'El plan seleccionado no existe.'
+        }), 400
+
+    conexion = None
+    cursor = None
+
+    try:
+
+        conexion = get_db_connection()
+        cursor = conexion.cursor(dictionary=True)
+
+        cursor.execute("""
+            SELECT id_usuario, estado_cuenta
+            FROM usuarios
+            WHERE id_usuario = %s
+        """, (id_usuario,))
+
+        usuario = cursor.fetchone()
+
+        if (
+            not usuario
+            or usuario['estado_cuenta'] != 'activo'
+        ):
+
+            return jsonify({
+                'success': False,
+                'message': 'La cuenta no está disponible.'
+            }), 403
+
+        referencia = str(uuid.uuid4())
+
+        orden = solicitud_paypal(
+            'POST',
+            '/v2/checkout/orders',
+            {
+                'intent': 'CAPTURE',
+                'purchase_units': [{
+                    'reference_id': 'KOVA-SUSCRIPCION',
+                    'custom_id': (
+                        f'SUSCRIPCION:{id_usuario}:{clave_plan}'
+                    ),
+                    'description': (
+                        f"Suscripción KOVA - {plan['nombre']}"
+                    ),
+                    'amount': {
+                        'currency_code': 'MXN',
+                        'value': str(plan['precio'])
+                    }
+                }],
+                'payment_source': {
+                    'paypal': {
+                        'experience_context': {
+                            'brand_name': 'KOVA',
+                            'shipping_preference': 'NO_SHIPPING',
+                            'user_action': 'PAY_NOW'
+                        }
+                    }
+                }
+            },
+            referencia
+        )
+
+        order_id = orden.get('id')
+
+        if not order_id:
+
+            raise RuntimeError(
+                'PayPal no devolvió una orden.'
+            )
+
+        cursor.execute("""
+            INSERT INTO suscripciones (
+                id_usuario,
+                plan,
+                importe,
+                moneda,
+                paypal_order_id,
+                estado_pago
+            )
+            VALUES (%s, %s, %s, %s, %s, 'pendiente')
+        """, (
+            id_usuario,
+            clave_plan,
+            plan['precio'],
+            'MXN',
+            order_id
+        ))
+
+        conexion.commit()
+
+        return jsonify({
+            'success': True,
+            'order_id': order_id
+        }), 201
+
+    except Exception:
+
+        if conexion:
+            conexion.rollback()
+
+        app.logger.exception(
+            'Error creando orden de suscripción.'
+        )
+
+        return jsonify({
+            'success': False,
+            'message': 'No fue posible crear la orden.'
+        }), 503
+
+    finally:
+
+        if cursor:
+            cursor.close()
+
+        if conexion:
+            conexion.close()
+
+
+# ==========================================================
+# VALIDAR Y CONCILIAR PAGO DE SUSCRIPCION
+# ==========================================================
+
+def conciliar_orden_suscripcion(order_id):
+
+    orden = solicitud_paypal(
+        'GET',
+        f'/v2/checkout/orders/{order_id}'
+    )
+
+    if orden.get('id') != order_id:
+
+        raise ValueError('Identificador de orden inválido.')
+
+    unidades = orden.get('purchase_units', [])
+
+    if len(unidades) != 1:
+
+        raise ValueError('Orden de suscripción inválida.')
+
+    unidad = unidades[0]
+
+    capturas = unidad.get(
+        'payments', {}
+    ).get('captures', [])
+
+    conexion = get_db_connection()
+    cursor = conexion.cursor(dictionary=True)
+
+    try:
+
+        conexion.start_transaction()
+
+        cursor.execute("""
+            SELECT *
+            FROM suscripciones
+            WHERE paypal_order_id = %s
+            FOR UPDATE
+        """, (order_id,))
+
+        registro = cursor.fetchone()
+
+        if not registro:
+
+            raise ValueError('Suscripción no registrada.')
+
+        referencia_esperada = (
+            f"SUSCRIPCION:{registro['id_usuario']}:"
+            f"{registro['plan']}"
+        )
+
+        if (
+            unidad.get('reference_id') != 'KOVA-SUSCRIPCION'
+            or unidad.get('custom_id') != referencia_esperada
+        ):
+
+            raise ValueError('Referencia de pago inválida.')
+
+        importe_orden = unidad.get('amount', {})
+
+        if (
+            importe_orden.get('currency_code') != 'MXN'
+            or Decimal(str(importe_orden.get('value')))
+               != registro['importe']
+        ):
+
+            raise ValueError('Importe de orden incorrecto.')
+
+        if not capturas:
+
+            conexion.commit()
+
+            return {
+                'estado': orden.get('status', 'PENDING')
+            }
+
+        if len(capturas) != 1:
+
+            raise ValueError('Número de capturas inválido.')
+
+        captura = capturas[0]
+        capture_id = captura.get('id')
+        estado = captura.get('status')
+        importe = captura.get('amount', {})
+
+        if not capture_id:
+
+            raise ValueError('Captura sin identificador.')
+
+        if (
+            importe.get('currency_code') != 'MXN'
+            or Decimal(str(importe.get('value')))
+               != registro['importe']
+        ):
+
+            raise ValueError('Importe capturado incorrecto.')
+
+        if (
+            registro['paypal_capture_id']
+            and registro['paypal_capture_id'] != capture_id
+        ):
+
+            raise ValueError('La captura no coincide.')
+
+        if estado == 'COMPLETED':
+
+            if registro['estado_pago'] == 'pendiente':
+
+                cursor.execute("""
+                    UPDATE suscripciones
+                    SET
+                        estado_pago = 'pagado',
+                        paypal_capture_id = %s,
+                        fecha_inicio = UTC_TIMESTAMP(),
+                        fecha_vencimiento = DATE_ADD(
+                            UTC_TIMESTAMP(),
+                            INTERVAL 1 MONTH
+                        )
+                    WHERE id_suscripcion = %s
+                """, (
+                    capture_id,
+                    registro['id_suscripcion']
+                ))
+
+        elif estado in ('REFUNDED', 'REVERSED'):
+
+            cursor.execute("""
+                UPDATE suscripciones
+                SET estado_pago = 'reembolsado',
+                    paypal_capture_id = %s
+                WHERE id_suscripcion = %s
+            """, (
+                capture_id,
+                registro['id_suscripcion']
+            ))
+
+        elif estado in ('DECLINED', 'FAILED', 'DENIED'):
+
+            cursor.execute("""
+                UPDATE suscripciones
+                SET estado_pago = 'cancelado'
+                WHERE id_suscripcion = %s
+                  AND estado_pago = 'pendiente'
+            """, (registro['id_suscripcion'],))
+
+        elif estado == 'PARTIALLY_REFUNDED':
+
+            app.logger.warning(
+                'Reembolso parcial de suscripción: %s',
+                order_id
+            )
+
+        conexion.commit()
+
+        return {
+            'estado': estado,
+            'capture_id': capture_id
+        }
+
+    except Exception:
+
+        conexion.rollback()
+        raise
+
+    finally:
+
+        cursor.close()
+        conexion.close()
+
+
+# ==========================================================
+# CAPTURAR PAGO DE SUSCRIPCION
+# ==========================================================
+
+@app.route('/api/suscripciones/capturar-orden', methods=['POST'])
+def capturar_orden_suscripcion():
+
+    import hashlib
+
+    id_usuario = session.get('id_usuario')
+
+    if not id_usuario:
+
+        return jsonify({
+            'success': False,
+            'message': 'Debes iniciar sesión.'
+        }), 401
+
+    if not origen_autorizado_kova():
+
+        return jsonify({
+            'success': False,
+            'message': 'Origen no autorizado.'
+        }), 403
+
+    datos = request.get_json(silent=True)
+
+    if not isinstance(datos, dict):
+
+        return jsonify({'success': False}), 400
+
+    order_id = datos.get('order_id')
+
+    if (
+        not isinstance(order_id, str)
+        or not order_id.isalnum()
+        or len(order_id) > 100
+    ):
+
+        return jsonify({
+            'success': False,
+            'message': 'Orden no válida.'
+        }), 400
+
+    try:
+
+        registro = buscar_suscripcion_paypal(order_id)
+
+        if (
+            not registro
+            or int(registro['id_usuario']) != int(id_usuario)
+        ):
+
+            return jsonify({
+                'success': False,
+                'message': 'Orden no encontrada.'
+            }), 404
+
+        resultado = conciliar_orden_suscripcion(order_id)
+
+        if resultado['estado'] == 'APPROVED':
+
+            if (
+                not suscripciones_pagos_habilitados()
+                or registro['estado_pago'] != 'pendiente'
+            ):
+
+                return jsonify({
+                    'success': False,
+                    'message': 'Captura no autorizada.'
+                }), 409
+
+            referencia = hashlib.sha256(
+                f'KOVA-SUS-{order_id}'.encode()
+            ).hexdigest()[:38]
+
+            try:
+
+                solicitud_paypal(
+                    'POST',
+                    f'/v2/checkout/orders/{order_id}/capture',
+                    {},
+                    referencia
+                )
+
+            except RuntimeError:
+
+                app.logger.warning(
+                    'Verificando resultado de captura: %s',
+                    order_id
+                )
+
+            resultado = conciliar_orden_suscripcion(order_id)
+
+        registro = buscar_suscripcion_paypal(order_id)
+
+        if (
+            resultado['estado'] == 'COMPLETED'
+            and registro['estado_pago'] == 'pagado'
+        ):
+
+            return jsonify({
+                'success': True,
+                'estado': 'COMPLETED',
+                'message': 'Suscripción activada correctamente.'
+            })
+
+        return jsonify({
+            'success': False,
+            'estado': resultado['estado'],
+            'message': (
+                'El pago aún no está confirmado. '
+                'Consulta el estado antes de volver a pagar.'
+            )
+        }), 202
+
+    except Exception:
+
+        app.logger.exception(
+            'Error capturando suscripción.'
+        )
+
+        return jsonify({
+            'success': False,
+            'message': (
+                'No fue posible confirmar el pago. '
+                'No realices otro cobro todavía.'
+            )
+        }), 503
+
+
+# ==========================================================
+# CONSULTAR Y RECUPERAR ORDEN DE SUSCRIPCION
+# ==========================================================
+
+@app.route(
+    '/api/suscripciones/estado/<order_id>',
+    methods=['GET']
+)
+def estado_orden_suscripcion(order_id):
+
+    id_usuario = session.get('id_usuario')
+
+    if not id_usuario:
+
+        return jsonify({'success': False}), 401
+
+    if not order_id.isalnum() or len(order_id) > 100:
+
+        return jsonify({'success': False}), 400
+
+    try:
+
+        registro = buscar_suscripcion_paypal(order_id)
+
+        if (
+            not registro
+            or int(registro['id_usuario']) != int(id_usuario)
+        ):
+
+            return jsonify({'success': False}), 404
+
+        resultado = conciliar_orden_suscripcion(order_id)
+
+        registro = buscar_suscripcion_paypal(order_id)
+
+        return jsonify({
+            'success': True,
+            'estado': resultado['estado'],
+            'estado_pago': registro['estado_pago']
+        })
+
+    except Exception:
+
+        app.logger.exception(
+            'Error consultando suscripción.'
+        )
+
+        return jsonify({'success': False}), 503
+
+
+# ==========================================================
+# CONCILIACION ADMINISTRATIVA DE SUSCRIPCIONES
+# ==========================================================
+
+@app.cli.command('conciliar-suscripciones')
+def conciliar_suscripciones_cli():
+
+    conexion = get_db_connection()
+    cursor = conexion.cursor(dictionary=True)
+
+    try:
+
+        cursor.execute("""
+            SELECT paypal_order_id
+            FROM suscripciones
+            WHERE estado_pago IN ('pendiente', 'pagado')
+            ORDER BY fecha_registro ASC
+        """)
+
+        registros = cursor.fetchall()
+
+    finally:
+
+        cursor.close()
+        conexion.close()
+
+    procesadas = 0
+    errores = 0
+
+    for registro in registros:
+
+        order_id = registro['paypal_order_id']
+
+        try:
+
+            resultado = conciliar_orden_suscripcion(order_id)
+
+            print(order_id, resultado['estado'])
+
+            procesadas += 1
+
+        except Exception:
+
+            errores += 1
+
+            app.logger.exception(
+                'Error conciliando suscripción: %s',
+                order_id
+            )
+
+    print(
+        f'Suscripciones consultadas: {procesadas}. '
+        f'Errores: {errores}.'
+    )
 
 
 if __name__ == '__main__':
