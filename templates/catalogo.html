@@ -521,10 +521,14 @@
     </footer>
 
 
+    
     <script>
+        const API_URL = window.location.origin;
+
         let carrito = [];
         let productosDisponibles = [];
         let usuarioActual = {};
+
 
         document.addEventListener('DOMContentLoaded', function() {
             usuarioActual = JSON.parse(localStorage.getItem('kova_current_user') || '{}');
@@ -1166,8 +1170,22 @@ function cerrarPago() {
 
             try {
                 const endpoint = tipo === 'productos' ? '/api/productos' : '/api/catalogo_servicios';
-                const res = await fetch(`${API_URL}${endpoint}`);
+                
+                const res = await fetch(`${API_URL}${endpoint}`, {
+                    credentials: 'same-origin',
+                    cache: 'no-store'
+                });
+
+                if (!res.ok) {
+                    throw new Error(`Error HTTP ${res.status}`);
+                }
+
                 const respuesta = await res.json();
+
+                if (respuesta.status === 'error') {
+                    throw new Error('Error al consultar el catálogo.');
+                }
+
                 
                 // CORRECCIÓN: Extraer correctamente la lista dependiendo de si es productos o servicios
                 const datos = tipo === 'productos' 
