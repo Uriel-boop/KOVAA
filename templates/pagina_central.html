@@ -4,7 +4,13 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>KOVA - Ecosistema Digital</title>
-    <link rel="stylesheet" href="../static/css/style_p1.css">
+    <link rel="stylesheet"
+      href="{{ url_for('static', filename='css/style_p1.css', v='20261207-3') }}"
+
+    <!-- Biblioteca de iconos Font Awesome -->
+<link rel="stylesheet"
+      href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.7.2/css/all.min.css"
+      crossorigin="anonymous">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/responsive.css', v='2') }}">
     <link rel="stylesheet"
       href="{{ url_for('static', filename='css/perfil-global.css') }}">
@@ -14,15 +20,15 @@
 </head>
 <body>
     <!-- Barra de Navegación -->
-    <header class="navbar">
+    <header class="navbar kova-navbar-permanente">
         <div class="logo-container">
             <!-- Reemplaza el src con la ruta de tu logo -->
             <img src="../static/img/LOGO_KOVA.png" alt="KOVA Logo" class="logo">
             <span class="logo-text">Tecnología • Bienestar • Comunidad</span>
         </div>
         <nav class="nav-links">
-            <a href="#" class="active">Home</a>
-            <a href="#">Contacto</a>
+            <a href="#inicio" id="nav-inicio" class="active">Home</a>
+            <a href="#contacto" id="nav-contacto">Contacto</a>
         </nav>
         
 
@@ -31,7 +37,7 @@
     </header>
 
     <!-- Sección Hero (Principal) -->
-    <section class="hero">
+    <section class="hero" id="inicio">
         <div class="hero-content">
             <span class="badge">KOVA | Ecosistema Digital</span>
             <h1>KOVA - Ecosistema Digital para el Bienestar y la Unidad de Negocio de los Chihuahuas</h1>
@@ -79,37 +85,472 @@
         </div>
     </section>
 
-    <!-- Sección Especial: Sofía y Carrusel -->
-    <section class="sofia-section">
-        <div class="sofia-text">
-            <h2>Nuestra Inspiración: Sofía</h2>
-            <p><strong>Sofía</strong> es la capital y la ciudad más grande de la República de Bulgaria.</p>
-            <p><strong>Ubicación:</strong> Se encuentra situada en un valle al oeste del país, justo al pie de la imponente montaña Vitosha.</p>
-            <p><strong>Historia:</strong> Es una de las ciudades más antiguas de Europa, con miles de años de historia en los que ha dejado huella el paso de civilizaciones tracias, romanas, bizantinas, otomanas y eslavas.</p>
-            <p><strong>Patrimonio:</strong> Destacan monumentos emblemáticos como la imponente Catedral de Alejandro Nevski, la Iglesia de San Jorge (del siglo IV) y la Iglesia de Boyana (declarada Patrimonio de la Humanidad por la UNESCO).</p>
+    
+    <!-- ==========================================
+        KOVA - NUESTRA INSPIRACIÓN
+        ========================================== -->
+
+    <section class="sofia-section kova-inspiracion"
+            id="inspiracion">
+
+        <div class="kova-inspiracion-contenedor">
+
+            <!-- ENCABEZADO -->
+
+            <div class="kova-inspiracion-encabezado">
+
+                <span class="kova-inspiracion-etiqueta">
+                    <i class="fa-solid fa-heart"></i>
+                    EL CORAZÓN DE KOVA
+                </span>
+
+                <h2>Nuestra inspiración</h2>
+
+                <h3>
+                    Una pequeña historia que inspira grandes cambios
+                </h3>
+
+                <p>
+                    Detrás de KOVA existe una historia de amor,
+                    admiración e inspiración que une el bienestar
+                    animal, la ciencia, la cultura y la tecnología.
+                </p>
+
+            </div>
+
+            <!-- HISTORIA PRINCIPAL -->
+
+            <div class="kova-inspiracion-principal">
+
+                <article class="kova-inspiracion-historia">
+
+                    <span class="kova-inspiracion-categoria">
+                        NUESTRA HISTORIA
+                    </span>
+
+                    <h3>Sofía Kovallescaya y Piolín</h3>
+
+                    <div class="kova-inspiracion-fecha">
+                        <i class="fa-regular fa-calendar"></i>
+                        28 de julio de 2024
+                    </div>
+
+                    <p>
+                        Sofía nació el 28 de julio de 2024,
+                        siendo la más pequeña de su camada.
+                        Desde su nacimiento, ella y su hermano
+                        Piolín se distinguieron por las
+                        características particulares de su pelaje.
+                    </p>
+
+                    <p>
+                        Mientras sus hermanos tenían pelaje blanco,
+                        Sofía nació con un hermoso color negro
+                        azabache y Piolín con un cálido tono
+                        miel claro.
+                    </p>
+
+                    <p>
+                        Ambos representan la ternura, la compañía
+                        y el vínculo especial que existe entre
+                        los chihuahuas y sus familias.
+                    </p>
+
+                    <div class="kova-inspiracion-mascotas">
+
+                        <div class="kova-mascota-identidad">
+
+                            <div class="kova-mascota-icono">
+                                <i class="fa-solid fa-paw"></i>
+                            </div>
+
+                            <div>
+                                <h4>Sofía</h4>
+                                <span>Negro azabache</span>
+                                <p>Pequeña y especial.</p>
+                            </div>
+
+                        </div>
+
+                        <div class="kova-mascota-identidad">
+
+                            <div class="kova-mascota-icono miel">
+                                <i class="fa-solid fa-paw"></i>
+                            </div>
+
+                            <div>
+                                <h4>Piolín</h4>
+                                <span>Miel claro</span>
+                                <p>Su compañero y hermano.</p>
+                            </div>
+
+                        </div>
+
+                    </div>
+
+                </article>
+
+                <!-- CARRUSEL ORIGINAL -->
+
+                <div class="kova-inspiracion-galeria">
+
+                    <div class="carousel-container">
+
+                        <div class="carousel-slide fade">
+                            <img
+                                src="{{ url_for('static', filename='img/IMG_01.jpeg') }}"
+                                alt="Fotografía de Sofía 1">
+                        </div>
+
+                        <div class="carousel-slide fade">
+                            <img
+                                src="{{ url_for('static', filename='img/IMG_02.jpeg') }}"
+                                alt="Fotografía de Sofía 2">
+                        </div>
+
+                        <div class="carousel-slide fade">
+                            <img
+                                src="{{ url_for('static', filename='img/IMG_07.jpeg') }}"
+                                alt="Fotografía de Sofía 3">
+                        </div>
+
+                        <div class="carousel-slide fade">
+                            <img
+                                src="{{ url_for('static', filename='img/IMG_17.jpeg') }}"
+                                alt="Fotografía de Sofía 4">
+                        </div>
+
+                        <div class="carousel-slide fade">
+                            <img
+                                src="{{ url_for('static', filename='img/IMG_16.jpeg') }}"
+                                alt="Fotografía de Sofía 5">
+                        </div>
+
+                        <button
+                            type="button"
+                            class="prev"
+                            aria-label="Fotografía anterior"
+                            onclick="cambiarSlide(-1)">
+                            &#10094;
+                        </button>
+
+                        <button
+                            type="button"
+                            class="next"
+                            aria-label="Fotografía siguiente"
+                            onclick="cambiarSlide(1)">
+                            &#10095;
+                        </button>
+
+                    </div>
+
+                    <div class="kova-carrusel-indicadores"
+                        aria-label="Seleccionar fotografía">
+
+                        <button type="button"
+                                class="kova-carrusel-punto activo"
+                                aria-label="Fotografía 1"
+                                aria-current="true"
+                                onclick="irASlide(1)">
+                        </button>
+
+                        <button type="button"
+                                class="kova-carrusel-punto"
+                                aria-label="Fotografía 2"
+                                onclick="irASlide(2)">
+                        </button>
+
+                        <button type="button"
+                                class="kova-carrusel-punto"
+                                aria-label="Fotografía 3"
+                                onclick="irASlide(3)">
+                        </button>
+
+                        <button type="button"
+                                class="kova-carrusel-punto"
+                                aria-label="Fotografía 4"
+                                onclick="irASlide(4)">
+                        </button>
+
+                        <button type="button"
+                                class="kova-carrusel-punto"
+                                aria-label="Fotografía 5"
+                                onclick="irASlide(5)">
+                        </button>
+
+                    </div>
+
+                    <div class="kova-galeria-descripcion">
+                        <i class="fa-solid fa-camera"></i>
+
+                        <div>
+                            <h4>Momentos que nos inspiran</h4>
+                            <p>Pequeños recuerdos, grandes emociones.</p>
+                        </div>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+            <!-- ORIGEN Y SIGNIFICADO -->
+
+            <div class="kova-inspiracion-subtitulo">
+
+                <span>ORIGEN Y SIGNIFICADO</span>
+
+                <h3>Dos historias detrás de un nombre</h3>
+
+                <p>
+                    La ciencia, la perseverancia, la historia
+                    y la cultura forman parte de nuestra inspiración.
+                </p>
+
+            </div>
+
+            <div class="kova-inspiracion-grid">
+
+                <!-- SOFÍA KOVALEVSKAYA -->
+
+                <article class="kova-inspiracion-tarjeta">
+
+                    <div class="kova-inspiracion-fotografia">
+
+                        <img
+                            src="{{ url_for('static', filename='img/sofia_kovalevskaya.jpg') }}"
+                            alt="Retrato histórico de Sofía Kovalevskaya"
+                            loading="lazy">
+
+                        <span class="kova-fotografia-etiqueta">
+                            <i class="fa-solid fa-graduation-cap"></i>
+                            Ciencia y superación
+                        </span>
+
+                    </div>
+
+                    <span class="kova-inspiracion-categoria">
+                        CIENCIA Y SUPERACIÓN
+                    </span>
+
+                    <h3>Sofía Kovalevskaya</h3>
+
+                    <span class="kova-inspiracion-periodo">
+                        1850 – 1891
+                    </span>
+
+                    <p>
+                        El nombre de Sofía honra a Sofía
+                        Vasílievna Kovalevskaya, matemática rusa
+                        nacida en Moscú el 15 de enero de 1850.
+                    </p>
+
+                    <p>
+                        Desde pequeña mostró un profundo interés
+                        por las matemáticas. A los 18 años contrajo
+                        matrimonio para poder viajar al extranjero
+                        y continuar sus estudios, en una época
+                        en la que las mujeres enfrentaban grandes
+                        obstáculos para acceder a la educación superior.
+                    </p>
+
+                    <details class="kova-inspiracion-detalles">
+
+                        <summary>
+                            Conocer su historia y legado
+                        </summary>
+
+                        <div class="kova-inspiracion-detalles-contenido">
+
+                            <p>
+                                En 1869 estudió en Heidelberg y
+                                posteriormente recibió clases privadas
+                                del matemático Karl Weierstrass en Berlín.
+                            </p>
+
+                            <p>
+                                En 1874, a los 24 años, obtuvo su
+                                doctorado en matemáticas en la
+                                Universidad de Gotinga con tres
+                                trabajos de investigación, entre
+                                ellos el relacionado con el teorema
+                                de Cauchy-Kovalevskaya.
+                            </p>
+
+                            <p>
+                                Fue una pionera en la incorporación
+                                de las mujeres a la investigación
+                                matemática y a la enseñanza universitaria.
+                                En 1884 obtuvo un puesto docente
+                                en Estocolmo.
+                            </p>
+
+                            <p>
+                                En 1888 recibió el Premio Bordin
+                                de la Academia de Ciencias de París
+                                por sus investigaciones sobre la
+                                rotación de cuerpos rígidos.
+                            </p>
+
+                            <p>
+                                Falleció en Estocolmo el 10 de
+                                febrero de 1891, a los 41 años.
+                                Su legado permanece presente en
+                                las matemáticas y en los cuerpos
+                                celestes nombrados en su honor.
+                            </p>
+
+                        </div>
+
+                    </details>
+
+                    <div class="kova-inspiracion-valores">
+                        <span>Inteligencia</span>
+                        <span>Innovación</span>
+                        <span>Perseverancia</span>
+                    </div>
+
+                </article>
+
+                <!-- SOFÍA, BULGARIA -->
+
+                <article class="kova-inspiracion-tarjeta">
+
+                    <div class="kova-inspiracion-fotografia fotografia-bulgaria">
+
+                        <img
+                            src="{{ url_for('static', filename='img/sofia_bulgaria.jpg') }}"
+                            alt="Catedral de Alejandro Nevski en Sofía, Bulgaria"
+                            loading="lazy">
+
+                        <span class="kova-fotografia-etiqueta">
+                            <i class="fa-solid fa-landmark"></i>
+                            Historia y cultura
+                        </span>
+
+                    </div>
+
+                    <span class="kova-inspiracion-categoria">
+                        HISTORIA Y CULTURA
+                    </span>
+
+                    <h3>Sofía, Bulgaria</h3>
+
+                    <span class="kova-inspiracion-periodo">
+                        Una ciudad milenaria
+                    </span>
+
+                    <p>
+                        Sofía es la capital y la ciudad más
+                        grande de la República de Bulgaria.
+                        Se encuentra situada en un valle al
+                        oeste del país, al pie del monte Vitosha.
+                    </p>
+
+                    <p>
+                        Es una de las ciudades más antiguas
+                        de Europa, con una historia marcada
+                        por civilizaciones tracias, romanas,
+                        bizantinas, otomanas y eslavas.
+                    </p>
+
+                    <details class="kova-inspiracion-detalles">
+
+                        <summary>
+                            Conocer su historia y patrimonio
+                        </summary>
+
+                        <div class="kova-inspiracion-detalles-contenido">
+
+                            <p>
+                                Sus orígenes se remontan a un
+                                asentamiento tracio conocido como
+                                Serdica, posteriormente incorporado
+                                al Imperio romano.
+                            </p>
+
+                            <p>
+                                Durante el siglo VI fue reconstruida
+                                bajo el gobierno del emperador
+                                Justiniano I. En el año 809 pasó
+                                a formar parte del Primer Imperio
+                                Búlgaro y fue conocida como Sredets.
+                            </p>
+
+                            <p>
+                                Su nombre actual se relaciona
+                                con la histórica Iglesia de Santa
+                                Sofía, cuyo significado hace
+                                referencia a la sabiduría.
+                            </p>
+
+                            <p>
+                                Tras siglos de dominio otomano,
+                                fue liberada el 4 de enero de 1878
+                                y se convirtió en capital de
+                                Bulgaria en 1879.
+                            </p>
+
+                            <p>
+                                Entre sus monumentos más importantes
+                                destacan la Catedral de Alejandro
+                                Nevski, la Iglesia de San Jorge
+                                y la Iglesia de Boyana, reconocida
+                                como Patrimonio de la Humanidad
+                                por la UNESCO.
+                            </p>
+
+                            <p>
+                                La ciudad también es reconocida
+                                por sus manantiales minerales,
+                                su patrimonio arquitectónico
+                                y su riqueza cultural.
+                            </p>
+
+                        </div>
+
+                    </details>
+
+                    <div class="kova-inspiracion-valores">
+                        <span>Sabiduría</span>
+                        <span>Historia</span>
+                        <span>Identidad</span>
+                    </div>
+
+                </article>
+
+            </div>
+
+            <!-- MENSAJE CORPORATIVO -->
+
+            <div class="kova-inspiracion-mensaje">
+
+                <div class="kova-inspiracion-corazon">
+                    <i class="fa-solid fa-heart"></i>
+                </div>
+
+                <h3>
+                    Pequeños en tamaño, grandes en significado.
+                </h3>
+
+                <p>
+                    KOVA reúne el amor por los chihuahuas,
+                    la admiración por el conocimiento y el
+                    compromiso con la innovación para construir
+                    un ecosistema digital orientado al bienestar
+                    de nuestras mascotas y sus familias.
+                </p>
+
+                <span>
+                    KOVA | Tecnología • Bienestar • Comunidad
+                </span>
+
+            </div>
+
         </div>
-        
-        <!-- Carrusel de imágenes de la perrita Sofía -->
-        <div class="carousel-container">
-            <div class="carousel-slide fade">
-                <img src="../static/img/IMG_01.jpeg" alt="Foto de Sofía 1">
-            </div>
-            <div class="carousel-slide fade">
-                <img src="../static/img/IMG_02.jpeg" alt="Foto de Sofía 2">
-            </div>
-            <div class="carousel-slide fade">
-                <img src="../static/img/IMG_07.jpeg" alt="Foto de Sofía 3">
-            </div>
-            <div class="carousel-slide fade">
-                <img src="../static/img/IMG_17.jpeg" alt="Foto de Sofía 3">
-            </div>
-            <div class="carousel-slide fade">
-                <img src="../static/img/IMG_16.jpeg" alt="Foto de Sofía 3">
-            </div>
-            <button class="prev" onclick="cambiarSlide(-1)">&#10094;</button>
-            <button class="next" onclick="cambiarSlide(1)">&#10095;</button>
-        </div>
+
     </section>
+
 
     <!-- Sección Propósito -->
     <section class="purpose">
@@ -123,6 +564,334 @@
         </div>
     </section>
 
+    <!-- ==========================================
+     KOVA - CONTACTO Y REDES SOCIALES
+     ========================================== -->
+
+    <section class="kova-contacto" id="contacto">
+
+        <div class="kova-contacto-contenedor">
+
+            <div class="kova-contacto-encabezado">
+
+                <span class="kova-contacto-etiqueta">
+                    <i class="fa-solid fa-paw"></i>
+                    CONECTEMOS CONTIGO
+                </span>
+
+                <h2>Contáctanos</h2>
+
+                <h3>
+                    Una comunidad unida por el amor
+                    a los chihuahuas
+                </h3>
+
+                <p>
+                    Forma parte del ecosistema digital KOVA.
+                    Síguenos en nuestras redes sociales y descubre
+                    novedades, recomendaciones, experiencias,
+                    contenido exclusivo y soluciones tecnológicas
+                    para el bienestar de tu chihuahua.
+                </p>
+
+            </div>
+
+            <div class="kova-redes-grid">
+
+                <!-- FACEBOOK -->
+                <a class="kova-red-card red-facebook"
+                href="https://www.facebook.com/profile.php?id=61596937696980"
+                target="_blank"
+                rel="noopener noreferrer">
+
+                    <div class="kova-red-superior">
+                        <div class="kova-red-icono">
+                            <i class="fa-brands fa-facebook-f"></i>
+                        </div>
+
+                        <i class="fa-solid fa-arrow-up-right-from-square
+                                kova-red-flecha"></i>
+                    </div>
+
+                    <h3>Facebook</h3>
+
+                    <span class="kova-red-usuario">
+                        KOVA
+                    </span>
+
+                    <p>
+                        Conecta con nuestra comunidad y conoce
+                        las últimas novedades del ecosistema KOVA.
+                    </p>
+
+                    <span class="kova-red-boton">
+                        Visitar perfil
+                        <i class="fa-solid fa-arrow-right"></i>
+                    </span>
+
+                </a>
+
+                <!-- INSTAGRAM -->
+                <a class="kova-red-card red-instagram"
+                href="https://www.instagram.com/kova_di_gital/"
+                target="_blank"
+                rel="noopener noreferrer">
+
+                    <div class="kova-red-superior">
+                        <div class="kova-red-icono">
+                            <i class="fa-brands fa-instagram"></i>
+                        </div>
+
+                        <i class="fa-solid fa-arrow-up-right-from-square
+                                kova-red-flecha"></i>
+                    </div>
+
+                    <h3>Instagram</h3>
+
+                    <span class="kova-red-usuario">
+                        @kova_di_gital
+                    </span>
+
+                    <p>
+                        Descubre fotografías, historias y momentos
+                        especiales de nuestra comunidad.
+                    </p>
+
+                    <span class="kova-red-boton">
+                        Visitar perfil
+                        <i class="fa-solid fa-arrow-right"></i>
+                    </span>
+
+                </a>
+
+                <!-- X / TWITTER -->
+                <a class="kova-red-card red-twitter"
+                href="https://x.com/kova_digital26"
+                target="_blank"
+                rel="noopener noreferrer">
+
+                    <div class="kova-red-superior">
+                        <div class="kova-red-icono">
+                            <i class="fa-brands fa-x-twitter"></i>
+                        </div>
+
+                        <i class="fa-solid fa-arrow-up-right-from-square
+                                kova-red-flecha"></i>
+                    </div>
+
+                    <h3>X (Twitter)</h3>
+
+                    <span class="kova-red-usuario">
+                        @kova_digital26
+                    </span>
+
+                    <p>
+                        Mantente informado sobre noticias,
+                        anuncios y actualizaciones de KOVA.
+                    </p>
+
+                    <span class="kova-red-boton">
+                        Visitar perfil
+                        <i class="fa-solid fa-arrow-right"></i>
+                    </span>
+
+                </a>
+
+                <!-- YOUTUBE -->
+                <a class="kova-red-card red-youtube"
+                href="https://www.youtube.com/@KOVA-c7k"
+                target="_blank"
+                rel="noopener noreferrer">
+
+                    <div class="kova-red-superior">
+                        <div class="kova-red-icono">
+                            <i class="fa-brands fa-youtube"></i>
+                        </div>
+
+                        <i class="fa-solid fa-arrow-up-right-from-square
+                                kova-red-flecha"></i>
+                    </div>
+
+                    <h3>YouTube</h3>
+
+                    <span class="kova-red-usuario">
+                        @KOVA-c7k
+                    </span>
+
+                    <p>
+                        Explora videos, tutoriales, demostraciones
+                        y experiencias del ecosistema digital.
+                    </p>
+
+                    <span class="kova-red-boton">
+                        Visitar canal
+                        <i class="fa-solid fa-arrow-right"></i>
+                    </span>
+
+                </a>
+
+                <!-- TIKTOK -->
+                <a class="kova-red-card red-tiktok"
+                href="https://www.tiktok.com/@kova_digital"
+                target="_blank"
+                rel="noopener noreferrer">
+
+                    <div class="kova-red-superior">
+                        <div class="kova-red-icono">
+                            <i class="fa-brands fa-tiktok"></i>
+                        </div>
+
+                        <i class="fa-solid fa-arrow-up-right-from-square
+                                kova-red-flecha"></i>
+                    </div>
+
+                    <h3>TikTok</h3>
+
+                    <span class="kova-red-usuario">
+                        @kova_digital
+                    </span>
+
+                    <p>
+                        Disfruta contenido creativo, divertido
+                        y educativo sobre nuestros chihuahuas.
+                    </p>
+
+                    <span class="kova-red-boton">
+                        Visitar perfil
+                        <i class="fa-solid fa-arrow-right"></i>
+                    </span>
+
+                </a>
+
+                <!-- PINTEREST -->
+                <a class="kova-red-card red-pinterest"
+                href="https://mx.pinterest.com/kovadigital04/"
+                target="_blank"
+                rel="noopener noreferrer">
+
+                    <div class="kova-red-superior">
+                        <div class="kova-red-icono">
+                            <i class="fa-brands fa-pinterest-p"></i>
+                        </div>
+
+                        <i class="fa-solid fa-arrow-up-right-from-square
+                                kova-red-flecha"></i>
+                    </div>
+
+                    <h3>Pinterest</h3>
+
+                    <span class="kova-red-usuario">
+                        @kovadigital04
+                    </span>
+
+                    <p>
+                        Encuentra inspiración, ideas, accesorios
+                        y recomendaciones para tu mascota.
+                    </p>
+
+                    <span class="kova-red-boton">
+                        Visitar perfil
+                        <i class="fa-solid fa-arrow-right"></i>
+                    </span>
+
+                </a>
+
+                <!-- SNAPCHAT -->
+                <a class="kova-red-card red-snapchat"
+                href="https://www.snapchat.com/add/kova_digital"
+                target="_blank"
+                rel="noopener noreferrer">
+
+                    <div class="kova-red-superior">
+                        <div class="kova-red-icono">
+                            <i class="fa-brands fa-snapchat"></i>
+                        </div>
+
+                        <i class="fa-solid fa-arrow-up-right-from-square
+                                kova-red-flecha"></i>
+                    </div>
+
+                    <h3>Snapchat</h3>
+
+                    <span class="kova-red-usuario">
+                        @kova_digital
+                    </span>
+
+                    <p>
+                        Acompáñanos en momentos especiales
+                        y experiencias del día a día.
+                    </p>
+
+                    <span class="kova-red-boton">
+                        Visitar perfil
+                        <i class="fa-solid fa-arrow-right"></i>
+                    </span>
+
+                </a>
+
+                <!-- REDDIT -->
+                <a class="kova-red-card red-reddit"
+                href="https://www.reddit.com/user/kovadigital04/"
+                target="_blank"
+                rel="noopener noreferrer">
+
+                    <div class="kova-red-superior">
+                        <div class="kova-red-icono">
+                            <i class="fa-brands fa-reddit-alien"></i>
+                        </div>
+
+                        <i class="fa-solid fa-arrow-up-right-from-square
+                                kova-red-flecha"></i>
+                    </div>
+
+                    <h3>Reddit</h3>
+
+                    <span class="kova-red-usuario">
+                        u/kovadigital04
+                    </span>
+
+                    <p>
+                        Comparte experiencias, conocimientos
+                        y conversaciones con nuestra comunidad.
+                    </p>
+
+                    <span class="kova-red-boton">
+                        Visitar perfil
+                        <i class="fa-solid fa-arrow-right"></i>
+                    </span>
+
+                </a>
+
+            </div>
+
+            <!-- MENSAJE CORPORATIVO -->
+
+            <div class="kova-contacto-mensaje">
+
+                <div class="kova-contacto-corazon">
+                    <i class="fa-solid fa-heart"></i>
+                </div>
+
+                <h3>
+                    Más que tecnología, somos una comunidad.
+                </h3>
+
+                <p>
+                    Juntos construimos un futuro donde la tecnología,
+                    el bienestar y el amor por los chihuahuas
+                    se encuentran en un mismo lugar.
+                </p>
+
+                <span>
+                    KOVA | Tecnología • Bienestar • Comunidad
+                </span>
+
+            </div>
+
+        </div>
+
+    </section>
+
     <footer class="kova-footer">
         • Solución Tecnológica Desarrollada por
         <a href="https://www.jjmti.com.mx"
@@ -133,7 +902,7 @@
     </footer>
 
 
-    <script src="../static/js/script1.js"></script>
+    <script src="{{ url_for('static', filename='js/script1.js', v='20261207-2') }}"></script>
     <script src="{{ url_for('static', filename='js/perfil-global.js') }}" defer></script>
     <script src="{{ url_for('static', filename='js/temporadas.js', v='20261201-1') }}" defer></script>
     
