@@ -1,0 +1,38 @@
+# Entornos virtuales
+venv/
+.venv/
+env/
+
+# Archivos temporales de Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Variables de entorno y credenciales
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Configuración del editor
+.vscode/
+.idea/
+
+# Archivos temporales
+*.log
+*.tmp
+Thumbs.db
+.DS_Store
+
+# Respaldos y exportaciones de bases de datos
+*.sql
+backups/
+
+# Archivos de usuarios
+static/uploads/
+static/generados/
+
+# Modelos locales de inteligencia artificial
+.u2net/

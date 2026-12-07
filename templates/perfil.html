@@ -1400,6 +1400,88 @@ body {
     }
 }
 
+
+/* =========================================
+   KOVA - ESTADOS ADMINISTRATIVOS DE MASCOTAS
+   ========================================= */
+
+.estado-mascota {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: fit-content;
+    padding: 6px 14px;
+    margin: 10px 0;
+    border-radius: 30px;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.estado-activo {
+    background: #DCFCE7;
+    color: #16803C;
+}
+
+.estado-suspendido {
+    background: #FEF3C7;
+    color: #92400E;
+}
+
+.estado-bloqueado {
+    background: #E2E8F0;
+    color: #0E2A47;
+}
+
+.estado-eliminado {
+    background: #FDECF0;
+    color: #D83C6F;
+}
+
+.estado-desconocido {
+    background: #F1F5F9;
+    color: #64748B;
+}
+
+/* AVISO DE RESTRICCIÓN */
+
+.aviso-restriccion-mascota {
+    padding: 14px;
+    margin: 12px 0;
+    background: #FFF7E6;
+    border: 1px solid #FCD34D;
+    border-radius: 12px;
+    color: #92400E;
+    text-align: left;
+}
+
+.aviso-restriccion-mascota strong {
+    display: block;
+    margin-bottom: 8px;
+    font-size: 14px;
+}
+
+.aviso-restriccion-mascota p {
+    margin: 0;
+    color: #92400E;
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+/* BOTÓN RESTRINGIDO */
+
+button.boton-mascota-restringida:disabled,
+button.boton-mascota-restringida:disabled:hover {
+    width: 100%;
+    background: #F1F5F9 !important;
+    border: 1px solid #CBD5E1 !important;
+    color: #94A3B8 !important;
+    cursor: not-allowed;
+    opacity: 1;
+    box-shadow: none;
+    transform: none;
+}
+
+
     </style>
     <link rel="stylesheet"
       href="{{ url_for('static', filename='css/temporadas.css', v='20261201-1') }}">
@@ -1617,11 +1699,7 @@ body {
             </p>
 
             <div class="eliminar-advertencia">
-                Se eliminará permanentemente su registro,
-                historial clínico, actividades médicas
-                y galería de efectos asociada.
-
-                Esta acción no se puede deshacer.
+                La mascota será dada de baja y dejará de aparecer en tu perfil. Para solicitar su recuperación, deberás contactar con el equipo de soporte de KOVA.
             </div>
 
             <p id="mensajeEliminar" role="status"></p>
@@ -1834,7 +1912,93 @@ const esBase64 =
 
                     });
 
+                    
+                    // =====================================
+                    // ESTADO ADMINISTRATIVO DE LA MASCOTA
+                    // =====================================
+
+                    const estadoMascota = String(
+                        mascota.estado_registro || 'desconocido'
+                    ).trim().toLowerCase();
+
+                    const estadosMascota = {
+                        activo: 'Activa',
+                        suspendido: 'Suspendida',
+                        bloqueado: 'Bloqueada',
+                        eliminado: 'Eliminada'
+                    };
+
+                    const indicadorEstado =
+                        document.createElement('span');
+
+                    indicadorEstado.className =
+                        'estado-mascota estado-' + estadoMascota;
+
+                    indicadorEstado.textContent =
+                        estadosMascota[estadoMascota] ||
+                        'Estado no disponible';
+
+                    datos.appendChild(indicadorEstado);
+
+                    // RESTRICCIONES ADMINISTRATIVAS
+
+                    if (estadoMascota !== 'activo') {
+
+                        const aviso =
+                            document.createElement('div');
+
+                        aviso.className =
+                            'aviso-restriccion-mascota';
+
+                        const titulo =
+                            document.createElement('strong');
+
+                        titulo.textContent =
+                            'Restricción administrativa';
+
+                        const descripcion =
+                            document.createElement('p');
+
+                        if (estadoMascota === 'suspendido') {
+
+                            descripcion.textContent =
+                                'Esta mascota se encuentra suspendida temporalmente. Puedes consultar su información, pero no modificarla ni eliminarla.';
+
+                        } else if (estadoMascota === 'bloqueado') {
+
+                            descripcion.textContent =
+                                'Esta mascota tiene un bloqueo administrativo. Contacta con el equipo de soporte de KOVA.';
+
+                        } else if (estadoMascota === 'eliminado') {
+
+                            descripcion.textContent =
+                                'Esta mascota ha sido dada de baja administrativamente.';
+
+                        } else {
+
+                            descripcion.textContent =
+                                'No fue posible verificar el estado de esta mascota.';
+                        }
+
+                        aviso.append(titulo, descripcion);
+
+                        datos.appendChild(aviso);
+
+                        botonEliminar.disabled = true;
+
+                        botonEliminar.textContent =
+                            '🔒 Eliminación no disponible';
+
+                        botonEliminar.title =
+                            'Mascota con restricción administrativa';
+
+                        botonEliminar.classList.add(
+                            'boton-mascota-restringida'
+                        );
+                    }
+
                     datos.appendChild(botonEliminar);
+
 
                     // Agregar fotografía y datos a la tarjeta
                     tarjeta.append(foto, datos);

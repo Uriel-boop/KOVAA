@@ -1,0 +1,470 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+
+    <title>Panel Administrativo | KOVA</title>
+
+    <link rel="icon"
+          href="{{ url_for('static', filename='img/LOGO_KOVA.png') }}">
+
+    <link rel="stylesheet"
+          href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/admin_dashboard.css') }}">
+</head>
+
+<body>
+
+    <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+    <!-- MENÚ LATERAL -->
+    <aside class="sidebar" id="sidebar">
+
+        <div class="brand">
+            <img src="{{ url_for('static', filename='img/LOGO_KOVA.png') }}"
+                 alt="Logo KOVA">
+
+            <div>
+                <h1>KOVA</h1>
+                <span>Administración</span>
+            </div>
+        </div>
+
+        <nav class="sidebar-nav" aria-label="Menú administrativo">
+
+            <p class="nav-title">PANEL PRINCIPAL</p>
+
+            <button class="nav-item active" data-section="inicio">
+                <i class="fa-solid fa-house"></i>
+                Inicio
+            </button>
+
+            <p class="nav-title">GESTIÓN DE USUARIOS</p>
+
+            <button class="nav-item" data-section="usuarios">
+                <i class="fa-solid fa-users"></i>
+                Usuarios
+            </button>
+
+            <button class="nav-item" data-section="mascotas">
+                <i class="fa-solid fa-paw"></i>
+                Mascotas
+            </button>
+
+            <button class="nav-item" data-section="vendedores">
+                <i class="fa-solid fa-store"></i>
+                Vendedores
+            </button>
+
+            <button class="nav-item" data-section="prestadores">
+                <i class="fa-solid fa-user-doctor"></i>
+                Prestadores de servicios
+            </button>
+
+            <p class="nav-title">GESTIÓN COMERCIAL</p>
+
+            <button class="nav-item" data-section="productos">
+                <i class="fa-solid fa-box-open"></i>
+                Productos
+            </button>
+
+            <button class="nav-item" data-section="servicios">
+                <i class="fa-solid fa-briefcase-medical"></i>
+                Servicios
+            </button>
+
+            <button class="nav-item" data-section="pedidos">
+                <i class="fa-solid fa-cart-shopping"></i>
+                Pedidos y pagos
+            </button>
+
+            <button class="nav-item" data-section="suscripciones">
+                <i class="fa-solid fa-crown"></i>
+                Suscripciones
+            </button>
+
+            <button class="nav-item" data-section="galeria"><i class="fa-solid fa-images"></i> Galería de efectos</button><button class="nav-item" data-section="paypal"><i class="fa-solid fa-credit-card"></i> Transacciones PayPal</button>
+<p class="nav-title">ADMINISTRACIÓN DEL SISTEMA</p>
+{% if administrador.rol == 'superadministrador' %}<button class="nav-item" data-section="auditoria"><i class="fa-solid fa-clipboard-list"></i> Auditoría</button>{% endif %}
+
+            {% if administrador.rol == 'superadministrador' %}
+            <button class="nav-item" data-section="administradores">
+                <i class="fa-solid fa-user-shield"></i>
+                Administradores
+            </button>
+            {% endif %}
+
+            {% if administrador.rol == 'superadministrador' %}
+            <button class="nav-item" data-section="seguridad">
+                <i class="fa-solid fa-shield-halved"></i>
+                Seguridad y actividad
+            </button>
+
+            <button class="nav-item" data-section="configuracion">
+                <i class="fa-solid fa-gear"></i>
+                Configuración
+            </button>
+            {% endif %}
+
+        </nav>
+
+        <div class="sidebar-footer">
+            <span>KOVA Ecosistema Digital</span>
+            <small>Panel administrativo</small>
+        </div>
+
+    </aside>
+
+    <!-- CONTENIDO PRINCIPAL -->
+    <div class="main-wrapper">
+
+        <!-- ENCABEZADO -->
+        <header class="topbar">
+
+            <div class="topbar-left">
+
+                <button type="button"
+                        id="menuToggle"
+                        class="menu-toggle"
+                        aria-label="Abrir menú"
+                        aria-controls="sidebar"
+                        aria-expanded="false">
+                    <i class="fa-solid fa-bars"></i>
+                </button>
+
+                <div>
+                    <h2 id="pageTitle">Panel administrativo</h2>
+                    <span class="breadcrumb" id="breadcrumb">
+                        Administración / Inicio
+                    </span>
+                </div>
+
+            </div>
+
+            <div class="topbar-right">
+
+                <div class="admin-profile">
+
+                    <div class="admin-avatar">
+                        <i class="fa-solid fa-user-shield"></i>
+                    </div>
+
+                    <div class="admin-info">
+                        <strong>{{ administrador.nombre }}</strong>
+                        <small>{{ administrador.rol | capitalize }}</small>
+                    </div>
+
+                </div>
+
+                <form action="{{ url_for('admin_logout') }}"
+                      method="POST">
+
+                    <input type="hidden"
+                           name="csrf_token"
+                           value="{{ csrf_token }}">
+
+                    <button type="submit" class="logout-button"
+                            aria-label="Cerrar sesión">
+
+                        <i class="fa-solid fa-right-from-bracket"></i>
+                        <span>Cerrar sesión</span>
+
+                    </button>
+
+                </form>
+
+            </div>
+
+        </header>
+
+        <main class="main-content">
+
+            <!-- DASHBOARD -->
+            <section id="inicio" class="admin-section active">
+
+                <div class="welcome-banner">
+
+                    <div>
+                        <span class="welcome-label">
+                            CENTRO DE ADMINISTRACIÓN
+                        </span>
+
+                        <h2>¡Bienvenido a KOVA!</h2>
+
+                        <p>
+                            {{ administrador.nombre }},
+                            administra y supervisa el ecosistema
+                            digital desde un solo lugar.
+                        </p>
+
+                        <div class="session-status">
+                            <i class="fa-solid fa-circle-check"></i>
+                            Acceso administrativo autorizado
+                        </div>
+                    </div>
+
+                    <img src="{{ url_for('static', filename='img/LOGO_KOVA.png') }}"
+                         alt="KOVA"
+                         class="welcome-logo">
+
+                </div>
+
+                <div class="section-heading">
+
+                    <div>
+                        <h2>Resumen general</h2>
+                        <p>Indicadores principales de la plataforma.</p>
+                    </div>
+
+                    <span id="currentDate" class="date-label"></span>
+
+                </div>
+
+                <!-- TARJETAS ESTADÍSTICAS -->
+                <div class="stats-grid">
+
+                    {% set tarjetas = [
+                        ('Usuarios registrados', 'users', 'usuarios', 'pink', 'usuarios'),
+                        ('Usuarios activos', 'user-check', 'usuarios', 'turquoise', 'usuarios_activos'),
+                        ('Mascotas registradas', 'paw', 'mascotas', 'pink', 'mascotas'),
+                        ('Vendedores', 'store', 'vendedores', 'purple', 'vendedores'),
+                        ('Prestadores de servicios', 'user-doctor', 'prestadores', 'turquoise', 'prestadores'),
+                        ('Productos registrados', 'box-open', 'productos', 'pink', 'productos'),
+                        ('Servicios registrados', 'briefcase-medical', 'servicios', 'purple', 'servicios'),
+                        ('Pedidos registrados', 'cart-shopping', 'pedidos', 'turquoise', 'pedidos'),
+                        ('Suscripciones registradas', 'credit-card', 'suscripciones', 'purple', 'suscripciones'),
+                        ('Suscripciones activas', 'crown', 'suscripciones', 'pink', 'suscripciones_activas'),
+                        ('Ingresos por suscripciones', 'money-bill-wave', 'suscripciones', 'turquoise', 'ingresos_suscripciones'),
+                        ('Ingresos totales', 'wallet', 'pedidos', 'purple', 'ingresos_totales')
+                    ] %}
+
+                    {% for titulo, icono, destino, color, indicador in tarjetas %}
+
+                    <button type="button"
+                            class="stat-card"
+                            data-go="{{ destino }}">
+
+                        <div class="stat-icon {{ color }}">
+                            <i class="fa-solid fa-{{ icono }}"></i>
+                        </div>
+
+                        <div class="stat-info">
+                            <span>{{ titulo }}</span>
+
+                            <strong
+                                id="stat-{{ indicador }}"
+                                data-stat="{{ indicador }}">
+                                —
+                            </strong>
+
+                            <small
+                                id="status-{{ indicador }}"
+                                class="stat-status">
+                                Consultando información...
+                            </small>
+                        </div>
+
+                        <i class="fa-solid fa-chevron-right stat-arrow"></i>
+
+                    </button>
+
+                    {% endfor %}
+
+                </div>
+
+                <!-- INFORMACIÓN GENERAL -->
+                <div class="dashboard-grid">
+
+                    <article class="panel-card">
+
+                        <div class="panel-heading">
+                            <h3>
+                                <i class="fa-solid fa-chart-line"></i>
+                                Actividad de la plataforma
+                            </h3>
+                        </div>
+
+                        <div id="activityChart" class="activity-chart" aria-label="Distribución de registros">Consultando indicadores...</div>
+
+                    </article>
+
+                    <article class="panel-card">
+
+                        <div class="panel-heading">
+                            <h3>
+                                <i class="fa-solid fa-server"></i>
+                                Estado del sistema
+                            </h3>
+                        </div>
+
+                        <div class="system-list">
+
+                            <div class="system-row">
+                                <span>Servidor web</span>
+                                <span class="status-badge success">
+                                    Respondiendo
+                                </span>
+                            </div>
+
+                            <div class="system-row">
+                                <span>Sesión administrativa</span>
+                                <span class="status-badge success">
+                                    Autorizada
+                                </span>
+                            </div>
+
+
+
+                            <div class="system-row">
+                                <span>Base de datos MySQL</span>
+
+                                <span id="mysqlStatus"
+                                    class="status-badge pending">
+                                    Verificando...
+                                </span>
+                            </div>
+
+                            <div class="system-row">
+                                <span>Servicios externos</span>
+                                <span class="status-badge pending">
+                                    Por verificar
+                                </span>
+                            </div>
+
+                        </div>
+
+                    </article>
+
+                </div>
+
+                <!-- ACCESOS RÁPIDOS -->
+                <article class="panel-card quick-panel">
+
+                    <div class="panel-heading">
+                        <h3>Accesos rápidos</h3>
+                    </div>
+
+                    <div class="quick-grid">
+
+                        <button class="quick-button" data-go="usuarios">
+                            <i class="fa-solid fa-users"></i>
+                            Gestionar usuarios
+                        </button>
+
+                        <button class="quick-button" data-go="mascotas">
+                            <i class="fa-solid fa-paw"></i>
+                            Gestionar mascotas
+                        </button>
+
+                        <button class="quick-button" data-go="suscripciones">
+                            <i class="fa-solid fa-crown"></i>
+                            Ver suscripciones
+                        </button>
+
+                        {% if administrador.rol == 'superadministrador' %}
+                        <button class="quick-button" data-go="seguridad">
+                            <i class="fa-solid fa-shield-halved"></i>
+                            Seguridad
+                        </button>
+                        {% endif %}
+
+                    </div>
+
+                </article>
+
+            </section>
+
+            <!-- MÓDULOS ADMINISTRATIVOS -->
+
+            {% set modulos = [
+                ('usuarios', 'Gestión de usuarios', 'users', 'Consulta y administración de las cuentas registradas.'),
+                ('mascotas', 'Gestión de mascotas', 'paw', 'Supervisión de los registros de mascotas.'),
+                ('vendedores', 'Gestión de vendedores', 'store', 'Administración de los vendedores de KOVA.'),
+                ('prestadores', 'Prestadores de servicios', 'user-doctor', 'Supervisión de los prestadores de servicios.'),
+                ('productos', 'Gestión de productos', 'box-open', 'Administración del catálogo de productos.'),
+                ('servicios', 'Gestión de servicios', 'briefcase-medical', 'Administración del catálogo de servicios.'),
+                ('pedidos', 'Pedidos y pagos', 'cart-shopping', 'Consulta de pedidos y transacciones.'),
+                ('suscripciones', 'Gestión de suscripciones', 'crown', 'Administración de los planes Individual, Familia y Premier.'),
+                ('administradores', 'Gestión de administradores', 'user-shield', 'Administración de cuentas y permisos administrativos.'),
+                ('seguridad', 'Seguridad y actividad', 'shield-halved', 'Supervisión de accesos y actividad del sistema.'),
+                ('galeria', 'Galería de efectos', 'images', 'Creaciones registradas.'),
+                ('paypal', 'Transacciones PayPal', 'credit-card', 'Consulta de transacciones.'),
+                ('auditoria', 'Auditoría', 'clipboard-list', 'Operaciones administrativas.'),
+                ('configuracion', 'Configuración general', 'gear', 'Administración de los ajustes de KOVA.')
+            ] %}
+
+            {% for identificador, titulo, icono, descripcion in modulos %}
+
+                {% if identificador not in ['administradores','seguridad','configuracion','auditoria']
+                      or administrador.rol == 'superadministrador' %}
+
+                <section id="{{ identificador }}"
+                         class="admin-section"
+                         hidden>
+
+                    <div class="module-header">
+
+                        <div class="module-icon">
+                            <i class="fa-solid fa-{{ icono }}"></i>
+                        </div>
+
+                        <div>
+                            <h2>{{ titulo }}</h2>
+                            <p>{{ descripcion }}</p>
+                        </div>
+
+                    </div>
+
+                    <article class="panel-card">
+
+                        <div class="admin-tools">
+                            <input type="search" class="module-search" placeholder="Buscar registros" aria-label="Buscar registros">
+                            <select class="module-filter" aria-label="Filtrar estado"><option value="">Todos los estados</option></select>
+                            <button type="button" class="primary-button module-refresh"><i class="fa-solid fa-rotate"></i> Actualizar</button>
+                            <button type="button" class="view-toggle" aria-pressed="false">Ver tabla</button>
+                        </div>
+                        <p class="module-status" role="status"></p>
+                        <div class="record-grid"></div><div class="admin-table-wrap" hidden><table class="admin-table"></table></div>
+                        <div class="admin-tools"><button class="primary-button module-prev">Anterior</button><span class="module-page"></span><button class="primary-button module-next">Siguiente</button></div>
+                    </article>
+
+                </section>
+
+                {% endif %}
+
+            {% endfor %}
+
+        </main>
+
+        <!-- PIE DE PÁGINA -->
+        <footer class="admin-footer">
+
+            <p>
+                © <span id="currentYear">2026</span>
+                KOVA Ecosistema Digital.
+            </p>
+
+            <p>
+                Solución tecnológica desarrollada por
+                JJM Tecnologías Innovadoras, S.A. de C.V.
+            </p>
+
+        </footer>
+
+    </div>
+
+    <dialog id="recordDialog" class="record-dialog">
+        <form id="recordForm"><header><h2 id="recordTitle">Detalles</h2><button type="button" id="recordClose" aria-label="Cerrar">✕</button></header>
+        <div id="recordFields"></div><p id="recordMessage" role="status"></p>
+        <footer><button type="button" id="recordCancel" class="view-toggle">Cerrar</button><button type="submit" id="recordSave" class="primary-button" hidden>Guardar cambios</button></footer></form>
+    </dialog>
+    <script src="{{ url_for('static', filename='js/admin_dashboard.js') }}"
+            defer></script>
+
+</body>
+</html>

@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>KOVA 2026 - Portal de Acceso</title>
+    <meta name="csrf-token" content="{{ csrf_token }}">
    
    <style>
             /* Ultima actualización con Paleta KOVA e Imagen de Fondo */
@@ -24,7 +25,7 @@
             }
 
             body {
-                background-image: url('img/IMG_FONDO.jpeg');
+                background-image: url('/static/img/IMG_FONDO.jpeg');
                 background-size: cover;
                 background-position: center;
                 background-repeat: no-repeat;
@@ -560,10 +561,10 @@
                 <div class="carousel-column">
                     <div class="carousel-wrapper">
                         <!-- Fondo difuminado dinámico -->
-                        <div id="carousel-bg" class="carousel-bg" style="background-image: url('img/IMG_01.jpeg');"></div>
+                        <div id="carousel-bg" class="carousel-bg" style="background-image: url('/static/img/IMG_01.jpeg');"></div>
                         
                         <!-- Imagen principal completa -->
-                        <img id="carousel-slide" src="../static/img/IMG_01.jpeg" alt="Mascota KOVA" class="carousel-img">
+                        <img id="carousel-slide" src="/static/img/IMG_01.jpeg" alt="Mascota KOVA" class="carousel-img">
                     </div>
                 </div>
 
@@ -838,8 +839,9 @@
         observer.observe(wrapper, { childList: true, subtree: true });
     }
 
-    // 1. INICIAR SESIÓN CON DETECCIÓN DE ROL
-    async function iniciarSesion(e) {
+        // 1. INICIAR SESIÓN CON DETECCIÓN DE ROL
+        async function iniciarSesion(e) {
+
         if (e) e.preventDefault();
 
         const correoInput = document.getElementById('login-correo');
@@ -848,41 +850,104 @@
         if (!correoInput || !contrasenaInput) return;
 
         const correo = correoInput.value.trim();
-        const contrasena = contrasenaInput.value.trim();
+        const contrasena = contrasenaInput.value;
+
+        const csrfToken = document
+            .querySelector('meta[name="csrf-token"]')
+            .getAttribute('content');
 
         try {
+
             const res = await fetch(`${API_URL}/api/login`, {
+
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+
+                credentials: 'same-origin',
+
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+
                 body: JSON.stringify({
                     correo_electronico: correo,
-                    contrasena: contrasena
+                    contrasena: contrasena,
+                    csrf_token: csrfToken
                 })
+
             });
 
             const data = await res.json();
 
             if (res.ok && (data.success || data.status === 'success')) {
-                // Guardar usuario actual en LocalStorage
-                localStorage.setItem('kova_current_user', JSON.stringify(data.user));
-                
-                const tipoUsuario = (data.tipo_usuario || (data.user && data.user.tipo_usuario) || '').toLowerCase();
 
-                // Redirección por tipo de usuario
-                if (tipoUsuario.includes('vendedor')) {
-                    window.location.href = '/vendedor';
-                } else if (tipoUsuario.includes('prestador')) {
-                    window.location.href = '/prestador';
-                } else {
-                    window.location.href = '/usuarios';
+                // ==========================================
+                // KOVA - ACCESO ADMINISTRATIVO
+                // ==========================================
+
+                if (
+                    data.tipo_usuario === 'administrador' &&
+                    data.redirect === '/admin'
+                ) {
+
+                    localStorage.removeItem('kova_current_user');
+                    localStorage.removeItem('user');
+
+                    window.location.replace('/admin');
+
+                    return;
                 }
+
+                // ==========================================
+                // KOVA - ACCESO DE USUARIOS CONVENCIONALES
+                // ==========================================
+
+                if (!data.user) {
+                    alert('No fue posible identificar al usuario.');
+                    return;
+                }
+
+                localStorage.setItem(
+                    'kova_current_user',
+                    JSON.stringify(data.user)
+                );
+
+                const tipoUsuario = (
+                    data.tipo_usuario ||
+                    (data.user && data.user.tipo_usuario) ||
+                    ''
+                ).toLowerCase();
+
+                if (tipoUsuario.includes('vendedor')) {
+
+                    window.location.href = '/vendedor';
+
+                } else if (tipoUsuario.includes('prestador')) {
+
+                    window.location.href = '/prestador';
+
+                } else {
+
+                    window.location.href = '/usuarios';
+
+                }
+
             } else {
-                alert('❌ ' + (data.message || 'Correo o contraseña incorrectos'));
+
+                alert(
+                    '❌ ' +
+                    (data.message || 'Correo o contraseña incorrectos')
+                );
+
             }
+
         } catch (error) {
+
             console.error('Error al iniciar sesión:', error);
+
             alert('❌ Error de conexión con el servidor.');
+
         }
+
     }
 
     // 2. REGISTRAR NUEVO USUARIO

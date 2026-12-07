@@ -416,6 +416,41 @@
       href="{{ url_for('static', filename='css/perfil-global.css') }}">
       <link rel="stylesheet"
       href="{{ url_for('static', filename='css/encabezado.css') }}">
+      <style>
+    .kova-pet-restriction {
+        display: none;
+        padding: 18px;
+        margin: 18px 0;
+        background: #FFF6E3;
+        border: 1px solid #FFC107;
+        border-radius: 12px;
+        color: #92400E;
+        line-height: 1.6;
+    }
+
+    .kova-pet-restriction strong {
+        display: block;
+        font-size: 16px;
+        margin-bottom: 8px;
+    }
+
+    .kova-pet-restriction p {
+        margin: 0;
+        font-size: 14px;
+    }
+
+    .kova-pet-disabled,
+    .kova-pet-disabled:hover {
+        background: #F0F4F8 !important;
+        color: #94A3B8 !important;
+        border: 1px solid #CBD5E1 !important;
+        cursor: not-allowed !important;
+        box-shadow: none !important;
+        transform: none !important;
+        opacity: 1 !important;
+    }
+</style>
+
 </head>
 <body>
 
@@ -1129,6 +1164,112 @@
             }
         }
 
+        // ============================================================
+        // KOVA - RESTRICCIONES ADMINISTRATIVAS EN EXPEDIENTE 360
+        // ============================================================
+
+        function mascotaPermiteModificaciones(mascota) {
+
+            if (!mascota) return false;
+
+            const estado = String(
+                mascota.estado_registro || ''
+            ).trim().toLowerCase();
+
+            return estado === 'activo';
+        }
+
+        function aplicarRestriccionesExpediente(mascota) {
+
+            const estado = String(
+                mascota?.estado_registro || ''
+            ).trim().toLowerCase();
+
+            const permitido = mascotaPermiteModificaciones(mascota);
+
+            const contenedor = document.getElementById('pet-info-view');
+
+            if (!contenedor) return;
+
+            let aviso = document.getElementById(
+                'kova-expediente-restriccion'
+            );
+
+            if (!aviso) {
+
+                aviso = document.createElement('div');
+
+                aviso.id = 'kova-expediente-restriccion';
+
+                aviso.className = 'kova-pet-restriction';
+
+                aviso.setAttribute('role', 'status');
+
+                contenedor.prepend(aviso);
+            }
+
+            if (permitido) {
+
+                aviso.style.display = 'none';
+
+            } else {
+
+                aviso.style.display = 'block';
+
+                if (estado === 'suspendido') {
+
+                    aviso.innerHTML = `
+                        <strong>
+                            <i class="fa-solid fa-shield-halved"></i>
+                            Restricción administrativa
+                        </strong>
+
+                        <p>
+                            Esta mascota se encuentra suspendida
+                            temporalmente. Puedes consultar su
+                            expediente, pero no modificar su
+                            información ni registrar actividades
+                            médicas.
+                        </p>
+                    `;
+
+                } else {
+
+                    aviso.innerHTML = `
+                        <strong>
+                            <i class="fa-solid fa-lock"></i>
+                            Mascota restringida
+                        </strong>
+
+                        <p>
+                            No es posible realizar modificaciones
+                            sobre esta mascota. Contacta con el
+                            equipo de soporte de KOVA.
+                        </p>
+                    `;
+                }
+            }
+
+            const botones = document.querySelectorAll(
+                'button[onclick="abrirModal(\'edicion\')"], ' +
+                'button[onclick="abrirModalHistorial()"]'
+            );
+
+            botones.forEach(boton => {
+
+                boton.disabled = !permitido;
+
+                boton.classList.toggle(
+                    'kova-pet-disabled',
+                    !permitido
+                );
+
+                boton.title = permitido
+                    ? ''
+                    : 'Operación restringida por KOVA';
+            });
+        }
+
         function mostrarDetalleMascota(index) {
             mascotaSeleccionadaIndex = index;
             const m = listaMascotas[index];
@@ -1147,58 +1288,79 @@
             const descElem = document.getElementById('pet-description');
             const descText = m.descripcion || 'Sin observaciones.';
             descElem.textContent = descText;
+
+            // Aplicar restricciones administrativas
+            aplicarRestriccionesExpediente(m);
         }
 
         function abrirModal(tipo) {
-    modoModal = tipo;
-    const storedUser = JSON.parse(localStorage.getItem('kova_current_user') || '{}');
-    base64Imagen = "";
 
-    const modal = document.getElementById('modal-registro');
-    if (!modal) return;
-    const formMascota = document.getElementById('form-mascota');
+            if (tipo === 'edicion') {
 
-    if (modoModal === 'registro') {
-        document.getElementById('modal-title').textContent = 'Registrar Mascota';
-        document.getElementById('btn-submit-modal').textContent = 'Guardar Registro';
-        if (formMascota) formMascota.reset();
-        document.getElementById('m-id-mascota').value = '';
-        document.getElementById('m-tutor').value = storedUser.nombre_completo || '';
-        document.getElementById('m-tel1').value = storedUser.telefono || '';
-        document.getElementById('m-imagen').required = true;
-    } else if (modoModal === 'edicion') {
-        const m = listaMascotas[mascotaSeleccionadaIndex];
-        if (!m) {
-            alert('❌ Por favor selecciona una mascota para editar.');
-            return;
+                const mascota = listaMascotas[
+                    mascotaSeleccionadaIndex
+                ];
+
+                if (!mascotaPermiteModificaciones(mascota)) {
+
+                    alert(
+                        'Esta mascota tiene una restricción ' +
+                        'administrativa. No puedes modificar ' +
+                        'su información.'
+                    );
+
+                    return;
+                }
+            }
+            modoModal = tipo;
+            const storedUser = JSON.parse(localStorage.getItem('kova_current_user') || '{}');
+            base64Imagen = "";
+
+            const modal = document.getElementById('modal-registro');
+            if (!modal) return;
+            const formMascota = document.getElementById('form-mascota');
+
+            if (modoModal === 'registro') {
+                document.getElementById('modal-title').textContent = 'Registrar Mascota';
+                document.getElementById('btn-submit-modal').textContent = 'Guardar Registro';
+                if (formMascota) formMascota.reset();
+                document.getElementById('m-id-mascota').value = '';
+                document.getElementById('m-tutor').value = storedUser.nombre_completo || '';
+                document.getElementById('m-tel1').value = storedUser.telefono || '';
+                document.getElementById('m-imagen').required = true;
+            } else if (modoModal === 'edicion') {
+                const m = listaMascotas[mascotaSeleccionadaIndex];
+                if (!m) {
+                    alert('❌ Por favor selecciona una mascota para editar.');
+                    return;
+                }
+
+                document.getElementById('modal-title').textContent = 'Editar Datos de Mascota';
+                document.getElementById('btn-submit-modal').textContent = 'Actualizar Datos';
+                
+                document.getElementById('m-id-mascota').value = m.id_mascota || '';
+                document.getElementById('m-nombre').value = m.nombre_mascota || '';
+                document.getElementById('m-raza').value = m.raza || '';
+                document.getElementById('m-sexo').value = m.sexo || 'Macho';
+                document.getElementById('m-esterilizado').value = m.esterilizado || 'No';
+                document.getElementById('m-fecha-nacimiento').value = m.fecha_nacimiento ? m.fecha_nacimiento.split('T')[0] : '';
+                document.getElementById('m-color').value = m.color || '';
+                document.getElementById('m-peso').value = m.peso_kg || '';
+                document.getElementById('m-nfc').value = m.token_nfc || '';
+                document.getElementById('m-tutor').value = m.nom_tutor || '';
+                document.getElementById('m-tel1').value = m.tel_cont_1 || '';
+                document.getElementById('m-tel2').value = m.tel_cont_2 || '';
+                document.getElementById('m-tel3').value = m.tel_cont_3 || '';
+                document.getElementById('m-tel4').value = m.tel_cont_4 || '';
+                document.getElementById('m-tel5').value = m.tel_cont_5 || '';
+                document.getElementById('m-descripcion').value = m.descripcion || '';
+                base64Imagen = "";
+                
+                document.getElementById('m-imagen').required = false;
+            }
+
+            modal.style.display = 'flex';
         }
-
-        document.getElementById('modal-title').textContent = 'Editar Datos de Mascota';
-        document.getElementById('btn-submit-modal').textContent = 'Actualizar Datos';
-        
-        document.getElementById('m-id-mascota').value = m.id_mascota || '';
-        document.getElementById('m-nombre').value = m.nombre_mascota || '';
-        document.getElementById('m-raza').value = m.raza || '';
-        document.getElementById('m-sexo').value = m.sexo || 'Macho';
-        document.getElementById('m-esterilizado').value = m.esterilizado || 'No';
-        document.getElementById('m-fecha-nacimiento').value = m.fecha_nacimiento ? m.fecha_nacimiento.split('T')[0] : '';
-        document.getElementById('m-color').value = m.color || '';
-        document.getElementById('m-peso').value = m.peso_kg || '';
-        document.getElementById('m-nfc').value = m.token_nfc || '';
-        document.getElementById('m-tutor').value = m.nom_tutor || '';
-        document.getElementById('m-tel1').value = m.tel_cont_1 || '';
-        document.getElementById('m-tel2').value = m.tel_cont_2 || '';
-        document.getElementById('m-tel3').value = m.tel_cont_3 || '';
-        document.getElementById('m-tel4').value = m.tel_cont_4 || '';
-        document.getElementById('m-tel5').value = m.tel_cont_5 || '';
-        document.getElementById('m-descripcion').value = m.descripcion || '';
-        base64Imagen = "";
-        
-        document.getElementById('m-imagen').required = false;
-    }
-
-    modal.style.display = 'flex';
-}
 
         // Cierra el formulario tanto en modo registro como en edición.
         function cerrarModal() {
@@ -1302,6 +1464,21 @@
         }
 
         function abrirModalHistorial() {
+
+            const mascotaActual = listaMascotas[
+                mascotaSeleccionadaIndex
+            ];
+
+            if (!mascotaPermiteModificaciones(mascotaActual)) {
+
+                alert(
+                    'No puedes registrar actividades médicas ' +
+                    'para una mascota con restricciones ' +
+                    'administrativas.'
+                );
+
+                return;
+            }
             const m = listaMascotas[mascotaSeleccionadaIndex];
             if (!m) {
                 alert("❌ Por favor selecciona un integrante de la familia primero.");
@@ -1348,131 +1525,160 @@
             document.getElementById('modal-historial').style.display = 'none';
         }
 
+        const observadorExpediente = new MutationObserver(() => {
+
+            const mascota = listaMascotas[
+                mascotaSeleccionadaIndex
+            ];
+
+            const permitido = mascotaPermiteModificaciones(mascota);
+
+            document.querySelectorAll(
+                'button[onclick="abrirModalHistorial()"]'
+            ).forEach(boton => {
+
+                if (boton.disabled !== !permitido) {
+
+                    boton.disabled = !permitido;
+
+                    boton.classList.toggle(
+                        'kova-pet-disabled',
+                        !permitido
+                    );
+                }
+            });
+        });
+
+        observadorExpediente.observe(document.body, {
+            childList: true,
+            subtree: true
+        });
+
         // ÚNICA FUNCIÓN LIMPIA PARA CARGAR EL HISTORIAL CLÍNICO Y RENDERIZAR EL JSON CORRECTAMENTE
         async function cargarHistorialClinico(idMascota) {
-    const contenedor = document.getElementById('logs-container');
-    if (!contenedor) return;
+            const contenedor = document.getElementById('logs-container');
+            if (!contenedor) return;
 
-    try {
-        const res = await fetch(`/obtener_historial/${idMascota}`);
-        const data = await res.json();
+            try {
+                const res = await fetch(`/obtener_historial/${idMascota}`);
+                const data = await res.json();
 
-        let botonActualizarHtml = `
-            <div style="margin-bottom: 20px; text-align: right;">
-                <button class="btn-kova" onclick="abrirModalHistorial()">
-                    <i class="fa-solid fa-pen-to-square"></i> Actualizar historial clínico
-                </button>
-            </div>
-        `;
-
-        // Obtener la fecha de nacimiento oficial de la mascota seleccionada actualmente por si el registro histórico la guardó vacía
-        const mascotaActual = listaMascotas[mascotaSeleccionadaIndex] || {};
-        let fechaNacOficial = 'N/A';
-        if (mascotaActual.fecha_nacimiento) {
-            fechaNacOficial = mascotaActual.fecha_nacimiento.split('T')[0];
-        }
-
-        if (data.status === 'success' && data.data && data.data.length > 0) {
-            ultimoHistorialClinico = data.data[0];
-            let htmlCards = '';
-            
-            data.data.forEach(item => {
-                let fechaFormateada = 'Sin fecha';
-                if (item.consulta_fecha) {
-                    let d = new Date(item.consulta_fecha);
-                    fechaFormateada = isNaN(d) ? item.consulta_fecha : d.toLocaleString();
-                }
-
-                // Intentar leer la fecha del item; si no existe, usar la fecha oficial de la mascota
-                let fechaNac = fechaNacOficial;
-                if (item.fecha_nacimiento && item.fecha_nacimiento.trim() !== '' && item.fecha_nacimiento !== 'null') {
-                    fechaNac = item.fecha_nacimiento.split('T')[0];
-                }
-
-                // Procesar dinámicamente los detalles guardados en el JSON de cualquier formulario
-                // Procesar dinámicamente los detalles guardados en el JSON
-                let detallesHtml = '';
-                if (item.detalles_formulario) {
-                    try {
-                        let detallesObj = typeof item.detalles_formulario === 'string' 
-                            ? JSON.parse(item.detalles_formulario) 
-                            : item.detalles_formulario;
-
-                        for (let [key, value] of Object.entries(detallesObj)) {
-                            // Omitir si el valor está vacío, es nulo, o si es un campo oculto de otra categoría que se quedó con texto por defecto
-                            if (value && value.toString().trim() !== '' && value !== 'null') {
-                                
-                                // Filtro adicional de seguridad para ignorar campos predeterminados ajenos
-                                if (key.includes('est_termino_medico') && value.includes('Retirada de ovarios')) continue;
-                                if (key.includes('cas_termino_medico') && value.includes('Orquiectomía')) continue;
-
-                                let labelClean = key.replace(/_/g, ' ').toUpperCase();
-                                detallesHtml += `<div style="margin-bottom: 4px;"><strong>${labelClean}:</strong> ${value}</div>`;
-                            }
-                        }
-                    } catch (e) {
-                        detallesHtml = `<em>${item.detalles_formulario}</em>`;
-                    }
-                }
-
-                htmlCards += `
-                    <div class="card-carnet" style="background: #ffffff; border: 2px solid #008BA3; border-radius: 12px; padding: 20px; margin-bottom: 15px; box-shadow: 0 4px 12px rgba(0,0,0,0.05);">
-                        <div class="carnet-header" style="display: flex; justify-content: space-between; border-bottom: 2px solid #e9ecef; padding-bottom: 10px; margin-bottom: 15px;">
-                            <span style="font-weight: 700; color: #008BA3;"><i class="fa-regular fa-calendar-days"></i> Actualización: ${fechaFormateada}</span>
-                            <span style="font-weight: 700; color: #F25487;">Mascota: ${item.nombre_mascota || 'N/A'}</span>
-                        </div>
-                        <div class="carnet-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; font-size: 13px;">
-                            <div><strong>Categoría:</strong> ${item.actividad_medica || 'General'}</div>
-                            <div><strong>Subopción:</strong> ${item.subopcion_medica || 'N/A'}</div>
-                            <div><strong>Sexo:</strong> ${item.sexo || 'N/A'}</div>
-                            <div><strong>F. Nacimiento:</strong> ${fechaNac}</div>
-                            <div><strong>Peso:</strong> ${item.peso || '0'} kg</div>
-                            <div><strong>Raza:</strong> ${item.raza || 'N/A'}</div>
-                            <div><strong>Color:</strong> ${item.color || 'N/A'}</div>
-                            <div><strong>Esterilizado:</strong> ${item.esterilizado || 'N/A'}</div>
-                            <div style="grid-column: 1 / -1;"><strong>Señas Particulares:</strong> ${item.senas_particulares || 'Ninguna'}</div>
-                            
-                            <div style="grid-column: 1 / -1; border-top: 1px dashed #eee; padding-top: 8px; margin-top: 5px;">
-                                <strong>Tutor:</strong> ${item.nombre_tutor || 'N/A'} | 
-                                <strong>Tel 1:</strong> ${item.telefono_1 || 'N/A'} | 
-                                <strong>Tel 2:</strong> ${item.telefono_2 || 'N/A'} | 
-                                <strong>Email:</strong> ${item.email_tutor || 'N/A'}
-                            </div>
-
-                            <div style="grid-column: 1 / -1; border-top: 1px dashed #cbd5e1; padding-top: 10px; margin-top: 5px;">
-                                <div style="font-weight: bold; color: #0f172a; margin-bottom: 6px;">Resumen / Datos de la Consulta:</div>
-                                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 8px;">
-                                    ${detallesHtml || '<em>No se especificaron detalles adicionales.</em>'}
-                                </div>
-                            </div>
-                        </div>
-
-                        ${item.consulta_imagen ? `
-                            <div style="margin-top: 15px; border-top: 1px solid #e2e8f0; padding-top: 10px;">
-                                <span style="font-size: 0.8rem; color: #64748b; font-weight: 600;"><i class="fa-solid fa-paperclip"></i> Archivo / Evidencia Adjunta:</span><br>
-                                <a href="/static/uploads/${item.consulta_imagen}" target="_blank" style="color: var(--primary-accent); font-weight: bold; text-decoration: underline; display: inline-block; margin-top: 5px;">
-                                    <i class="fa-solid fa-file-arrow-down"></i> Ver / Descargar archivo (${item.consulta_imagen})
-                                </a>
-                            </div>
-                        ` : ''}
+                let botonActualizarHtml = `
+                    <div style="margin-bottom: 20px; text-align: right;">
+                        <button class="btn-kova" onclick="abrirModalHistorial()">
+                            <i class="fa-solid fa-pen-to-square"></i> Actualizar historial clínico
+                        </button>
                     </div>
                 `;
-            });
 
-            contenedor.innerHTML = botonActualizarHtml + htmlCards;
-        } else {
-            ultimoHistorialClinico = null;
-            contenedor.innerHTML = `
-                ${botonActualizarHtml}
-                <div class="info-box" style="text-align: center; padding: 40px 20px;">
-                    <p style="color: var(--primary-text); margin: 0; font-weight: bold;">No hay ningún registro de actividad médica por el momento.</p>
-                </div>
-            `;
+                // Obtener la fecha de nacimiento oficial de la mascota seleccionada actualmente por si el registro histórico la guardó vacía
+                const mascotaActual = listaMascotas[mascotaSeleccionadaIndex] || {};
+                let fechaNacOficial = 'N/A';
+                if (mascotaActual.fecha_nacimiento) {
+                    fechaNacOficial = mascotaActual.fecha_nacimiento.split('T')[0];
+                }
+
+                if (data.status === 'success' && data.data && data.data.length > 0) {
+                    ultimoHistorialClinico = data.data[0];
+                    let htmlCards = '';
+                    
+                    data.data.forEach(item => {
+                        let fechaFormateada = 'Sin fecha';
+                        if (item.consulta_fecha) {
+                            let d = new Date(item.consulta_fecha);
+                            fechaFormateada = isNaN(d) ? item.consulta_fecha : d.toLocaleString();
+                        }
+
+                        // Intentar leer la fecha del item; si no existe, usar la fecha oficial de la mascota
+                        let fechaNac = fechaNacOficial;
+                        if (item.fecha_nacimiento && item.fecha_nacimiento.trim() !== '' && item.fecha_nacimiento !== 'null') {
+                            fechaNac = item.fecha_nacimiento.split('T')[0];
+                        }
+
+                        // Procesar dinámicamente los detalles guardados en el JSON de cualquier formulario
+                        // Procesar dinámicamente los detalles guardados en el JSON
+                        let detallesHtml = '';
+                        if (item.detalles_formulario) {
+                            try {
+                                let detallesObj = typeof item.detalles_formulario === 'string' 
+                                    ? JSON.parse(item.detalles_formulario) 
+                                    : item.detalles_formulario;
+
+                                for (let [key, value] of Object.entries(detallesObj)) {
+                                    // Omitir si el valor está vacío, es nulo, o si es un campo oculto de otra categoría que se quedó con texto por defecto
+                                    if (value && value.toString().trim() !== '' && value !== 'null') {
+                                        
+                                        // Filtro adicional de seguridad para ignorar campos predeterminados ajenos
+                                        if (key.includes('est_termino_medico') && value.includes('Retirada de ovarios')) continue;
+                                        if (key.includes('cas_termino_medico') && value.includes('Orquiectomía')) continue;
+
+                                        let labelClean = key.replace(/_/g, ' ').toUpperCase();
+                                        detallesHtml += `<div style="margin-bottom: 4px;"><strong>${labelClean}:</strong> ${value}</div>`;
+                                    }
+                                }
+                            } catch (e) {
+                                detallesHtml = `<em>${item.detalles_formulario}</em>`;
+                            }
+                        }
+
+                        htmlCards += `
+                            <div class="card-carnet" style="background: #ffffff; border: 2px solid #008BA3; border-radius: 12px; padding: 20px; margin-bottom: 15px; box-shadow: 0 4px 12px rgba(0,0,0,0.05);">
+                                <div class="carnet-header" style="display: flex; justify-content: space-between; border-bottom: 2px solid #e9ecef; padding-bottom: 10px; margin-bottom: 15px;">
+                                    <span style="font-weight: 700; color: #008BA3;"><i class="fa-regular fa-calendar-days"></i> Actualización: ${fechaFormateada}</span>
+                                    <span style="font-weight: 700; color: #F25487;">Mascota: ${item.nombre_mascota || 'N/A'}</span>
+                                </div>
+                                <div class="carnet-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; font-size: 13px;">
+                                    <div><strong>Categoría:</strong> ${item.actividad_medica || 'General'}</div>
+                                    <div><strong>Subopción:</strong> ${item.subopcion_medica || 'N/A'}</div>
+                                    <div><strong>Sexo:</strong> ${item.sexo || 'N/A'}</div>
+                                    <div><strong>F. Nacimiento:</strong> ${fechaNac}</div>
+                                    <div><strong>Peso:</strong> ${item.peso || '0'} kg</div>
+                                    <div><strong>Raza:</strong> ${item.raza || 'N/A'}</div>
+                                    <div><strong>Color:</strong> ${item.color || 'N/A'}</div>
+                                    <div><strong>Esterilizado:</strong> ${item.esterilizado || 'N/A'}</div>
+                                    <div style="grid-column: 1 / -1;"><strong>Señas Particulares:</strong> ${item.senas_particulares || 'Ninguna'}</div>
+                                    
+                                    <div style="grid-column: 1 / -1; border-top: 1px dashed #eee; padding-top: 8px; margin-top: 5px;">
+                                        <strong>Tutor:</strong> ${item.nombre_tutor || 'N/A'} | 
+                                        <strong>Tel 1:</strong> ${item.telefono_1 || 'N/A'} | 
+                                        <strong>Tel 2:</strong> ${item.telefono_2 || 'N/A'} | 
+                                        <strong>Email:</strong> ${item.email_tutor || 'N/A'}
+                                    </div>
+
+                                    <div style="grid-column: 1 / -1; border-top: 1px dashed #cbd5e1; padding-top: 10px; margin-top: 5px;">
+                                        <div style="font-weight: bold; color: #0f172a; margin-bottom: 6px;">Resumen / Datos de la Consulta:</div>
+                                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 8px;">
+                                            ${detallesHtml || '<em>No se especificaron detalles adicionales.</em>'}
+                                        </div>
+                                    </div>
+                                </div>
+
+                                ${item.consulta_imagen ? `
+                                    <div style="margin-top: 15px; border-top: 1px solid #e2e8f0; padding-top: 10px;">
+                                        <span style="font-size: 0.8rem; color: #64748b; font-weight: 600;"><i class="fa-solid fa-paperclip"></i> Archivo / Evidencia Adjunta:</span><br>
+                                        <a href="/static/uploads/${item.consulta_imagen}" target="_blank" style="color: var(--primary-accent); font-weight: bold; text-decoration: underline; display: inline-block; margin-top: 5px;">
+                                            <i class="fa-solid fa-file-arrow-down"></i> Ver / Descargar archivo (${item.consulta_imagen})
+                                        </a>
+                                    </div>
+                                ` : ''}
+                            </div>
+                        `;
+                    });
+
+                    contenedor.innerHTML = botonActualizarHtml + htmlCards;
+                } else {
+                    ultimoHistorialClinico = null;
+                    contenedor.innerHTML = `
+                        ${botonActualizarHtml}
+                        <div class="info-box" style="text-align: center; padding: 40px 20px;">
+                            <p style="color: var(--primary-text); margin: 0; font-weight: bold;">No hay ningún registro de actividad médica por el momento.</p>
+                        </div>
+                    `;
+                }
+            } catch (err) {
+                console.error("Error al cargar historial clínico:", err);
+            }
         }
-    } catch (err) {
-        console.error("Error al cargar historial clínico:", err);
-    }
-}
 
         function verImagenGrande(url) {
             let modalImg = document.getElementById('modal-imagen-grande');

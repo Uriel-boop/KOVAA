@@ -152,3 +152,102 @@
     }
 
 })();
+
+/* =========================================
+   KOVA - CIERRE DE SESIÓN GLOBAL
+========================================= */
+
+(function () {
+
+    "use strict";
+
+    let cierreSesionEnProceso = false;
+
+    window.cerrarSesion = async function () {
+
+        if (cierreSesionEnProceso) {
+            return;
+        }
+
+        cierreSesionEnProceso = true;
+
+        const botones = document.querySelectorAll(
+            ".kova-header-salir, .kova-header-salir-movil"
+        );
+
+        botones.forEach(function (boton) {
+
+            boton.disabled = true;
+            boton.textContent = "Cerrando sesión...";
+
+        });
+
+        try {
+
+            const respuesta = await fetch("/api/logout", {
+
+                method: "POST",
+                credentials: "same-origin",
+                cache: "no-store"
+
+            });
+
+            const datos = await respuesta.json();
+
+            if (
+                respuesta.status !== 401 &&
+                (!respuesta.ok || datos.success !== true)
+            ) {
+
+                throw new Error(
+                    datos.message ||
+                    "No fue posible cerrar la sesión."
+                );
+
+            }
+
+            // Eliminar información local de autenticación.
+
+            const clavesSesion = [
+                "kova_current_user",
+                "user"
+            ];
+
+            clavesSesion.forEach(function (clave) {
+
+                localStorage.removeItem(clave);
+                sessionStorage.removeItem(clave);
+
+            });
+
+            // Conservar las órdenes pendientes de PayPal.
+            // No utilizar localStorage.clear().
+
+            window.location.replace("/login");
+
+        } catch (error) {
+
+            console.error(
+                "Error al cerrar sesión en KOVA:",
+                error
+            );
+
+            alert(
+                "No fue posible cerrar la sesión. " +
+                "Por favor, inténtalo nuevamente."
+            );
+
+            botones.forEach(function (boton) {
+
+                boton.disabled = false;
+                boton.textContent = "Cerrar sesión";
+
+            });
+
+            cierreSesionEnProceso = false;
+
+        }
+
+    };
+
+})();

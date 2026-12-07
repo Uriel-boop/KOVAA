@@ -376,6 +376,40 @@
       <!-- Encabezado global KOVA -->
     <link rel="stylesheet"
         href="{{ url_for('static', filename='css/encabezado.css') }}">
+<style>
+    .kova-galeria-restriccion {
+        display: none;
+        padding: 18px;
+        margin: 18px 0;
+        background: #FFF6E3;
+        border: 1px solid #FFC107;
+        border-radius: 12px;
+        color: #92400E;
+        line-height: 1.6;
+    }
+
+    .kova-galeria-restriccion strong {
+        display: block;
+        font-size: 16px;
+        margin-bottom: 8px;
+    }
+
+    .kova-galeria-restriccion p {
+        margin: 0;
+        font-size: 14px;
+    }
+
+    .kova-galeria-disabled,
+    .kova-galeria-disabled:hover {
+        background: #F0F4F8 !important;
+        color: #94A3B8 !important;
+        border: 1px solid #CBD5E1 !important;
+        cursor: not-allowed !important;
+        transform: none !important;
+        box-shadow: none !important;
+        opacity: 1 !important;
+    }
+</style>
 
 </head>
 <body>
@@ -539,6 +573,9 @@
         let mascotaIdActual = null;
 
         document.addEventListener('DOMContentLoaded', function() {
+
+            aplicarRestriccionesGaleria(null);
+
             cargarMascotasUsuario();
         });
 
@@ -566,14 +603,149 @@
                 .then(res => res.json())
                 .then(data => {
                     if (data.status === 'success' && data.mascotas.length > 0) {
-                        listaMascotasGlobal = data.mascotas;
-                        poblarSelectoresMascota();
-                        // Seleccionar la primera mascota por defecto para la galería principal
-                        mascotaIdActual = data.mascotas[0].id_mascota;
-                        cargarGaleriaMascota(mascotaIdActual);
-                    }
+
+                    listaMascotasGlobal = data.mascotas;
+
+                    poblarSelectoresMascota();
+
+                    // Seleccionar la primera mascota por defecto
+                    mascotaIdActual = data.mascotas[0].id_mascota;
+
+                    // Actualizar las restricciones administrativas
+                    aplicarRestriccionesGaleria(mascotaIdActual);
+
+                    // Cargar las creaciones guardadas
+                    cargarGaleriaMascota(mascotaIdActual);
+
+                } else {
+
+                    mascotaIdActual = null;
+
+                    aplicarRestriccionesGaleria(null);
+
+                }
                 })
                 .catch(err => console.error("Error al cargar mascotas:", err));
+        }
+
+        // ============================================================
+        // KOVA - RESTRICCIONES ADMINISTRATIVAS EN GALERIA
+        // ============================================================
+
+        function obtenerMascotaGaleria(idMascota) {
+
+            return listaMascotasGlobal.find(mascota =>
+                String(mascota.id_mascota) === String(idMascota)
+            );
+        }
+
+        function galeriaPermiteModificaciones(idMascota) {
+
+            const mascota = obtenerMascotaGaleria(idMascota);
+
+            if (!mascota) return false;
+
+            const estado = String(
+                mascota.estado_registro || ''
+            ).trim().toLowerCase();
+
+            return estado === 'activo';
+        }
+
+        function aplicarRestriccionesGaleria(idMascota) {
+
+            const mascota = obtenerMascotaGaleria(idMascota);
+
+            const estado = String(
+                mascota?.estado_registro || ''
+            ).trim().toLowerCase();
+
+            const permitido =
+                galeriaPermiteModificaciones(idMascota);
+
+            const selector = document.getElementById(
+                'select-mascota-principal'
+            );
+
+            if (!selector) return;
+
+            let aviso = document.getElementById(
+                'kova-galeria-restriccion'
+            );
+
+            if (!aviso) {
+
+                aviso = document.createElement('div');
+
+                aviso.id = 'kova-galeria-restriccion';
+
+                aviso.className = 'kova-galeria-restriccion';
+
+                aviso.setAttribute('role', 'status');
+
+                selector.parentElement.insertAdjacentElement(
+                    'afterend',
+                    aviso
+                );
+            }
+
+            if (permitido) {
+
+                aviso.style.display = 'none';
+
+            } else {
+
+                aviso.style.display = 'block';
+
+                if (estado === 'suspendido') {
+
+                    aviso.innerHTML = `
+                        <strong>
+                            <i class="fas fa-shield-alt"></i>
+                            Restricción administrativa
+                        </strong>
+
+                        <p>
+                            Esta mascota se encuentra suspendida
+                            temporalmente. Puedes consultar sus
+                            creaciones guardadas, pero no generar
+                            nuevos efectos ni modificar su
+                            fotografía de perfil.
+                        </p>
+                    `;
+
+                } else {
+
+                    aviso.innerHTML = `
+                        <strong>
+                            <i class="fas fa-lock"></i>
+                            Operaciones no disponibles
+                        </strong>
+
+                        <p>
+                            No es posible realizar modificaciones
+                            para la mascota seleccionada.
+                        </p>
+                    `;
+                }
+            }
+
+            document.querySelectorAll(
+                '.btn-generar, ' +
+                'button[onclick="abrirModalPerfilDesdeVisor()"]'
+            ).forEach(boton => {
+
+                boton.disabled = !permitido;
+
+                boton.classList.toggle(
+                    'kova-galeria-disabled',
+                    !permitido
+                );
+
+                boton.title = permitido
+                    ? ''
+                    : 'Operación restringida por KOVA';
+            });
         }
 
         function poblarSelectoresMascota() {
@@ -590,18 +762,46 @@
                 selectPrincipal.appendChild(opt1);
 
                 let opt2 = document.createElement('option');
+
                 opt2.value = m.id_mascota;
-                opt2.textContent = m.nombre_mascota;
+
+                const permitido =
+                    galeriaPermiteModificaciones(m.id_mascota);
+
+                opt2.textContent = permitido
+                    ? m.nombre_mascota
+                    : m.nombre_mascota + ' (Restringida)';
+
+                opt2.disabled = !permitido;
+
                 selectModal.appendChild(opt2);
             });
         }
 
         function cambiarMascotaPrincipal(idMascota) {
+
             mascotaIdActual = idMascota;
+
+            document.getElementById(
+                'select-mascota-principal'
+            ).value = idMascota;
+
+            aplicarRestriccionesGaleria(idMascota);
+
             cargarGaleriaMascota(idMascota);
         }
 
         function abrirModalGenerar(efectoKey, efectoNombre, efectoDesc) {
+
+            if (!galeriaPermiteModificaciones(mascotaIdActual)) {
+
+                alert(
+                    'Esta mascota tiene una restricción ' +
+                    'administrativa. No puedes generar nuevos efectos.'
+                );
+
+                return;
+            }
             efectoSeleccionadoKey = efectoKey;
             efectoDescripcionTexto = efectoDesc;
             document.getElementById('modal-titulo-efecto').textContent = `Aplicar: ${efectoNombre}`;
@@ -619,7 +819,20 @@
         }
 
         function ejecutarProcesoIA() {
-            const mascotaId = document.getElementById('modal-select-mascota').value;
+
+            const mascotaId = document.getElementById(
+                'modal-select-mascota'
+            ).value;
+
+            if (!galeriaPermiteModificaciones(mascotaId)) {
+
+                alert(
+                    'No puedes generar ni guardar efectos ' +
+                    'para una mascota con restricciones administrativas.'
+                );
+
+                return;
+            }
             const fileInput = document.getElementById('modal-file-input');
 
             if (!fileInput.files[0]) {
@@ -706,6 +919,17 @@
         }
 
         function abrirModalPerfilDesdeVisor() {
+
+            if (!galeriaPermiteModificaciones(mascotaIdActual)) {
+
+                alert(
+                    'Esta mascota tiene una restricción administrativa. ' +
+                    'No puedes utilizar sus creaciones para modificar ' +
+                    'la fotografía de perfil.'
+                );
+
+                return;
+            }
             cerrarModalVisor();
             const modal = document.getElementById('modal-perfil');
             const listaModal = document.getElementById('lista-mascotas-modal');
@@ -715,8 +939,24 @@
                 let btn = document.createElement('button');
                 btn.className = 'btn-efecto btn-perfil';
                 btn.style.margin = '5px 0';
-                btn.textContent = m.nombre_mascota;
-                btn.onclick = () => asignarFotoPerfil(m.id_mascota, m.nombre_mascota);
+                const permitido =
+                    galeriaPermiteModificaciones(m.id_mascota);
+
+                btn.textContent = permitido
+                    ? m.nombre_mascota
+                    : m.nombre_mascota + ' (Restringida)';
+
+                btn.disabled = !permitido;
+
+                btn.classList.toggle(
+                    'kova-galeria-disabled',
+                    !permitido
+                );
+
+                btn.onclick = () => asignarFotoPerfil(
+                    m.id_mascota,
+                    m.nombre_mascota
+                );
                 listaModal.appendChild(btn);
             });
             modal.style.display = 'flex';
@@ -727,6 +967,19 @@
         }
 
         function asignarFotoPerfil(mascotaId, nombreMascota) {
+
+            if (
+                !galeriaPermiteModificaciones(mascotaId) ||
+                !galeriaPermiteModificaciones(mascotaIdActual)
+            ) {
+
+                alert(
+                    'No puedes modificar la fotografía de perfil ' +
+                    'de una mascota con restricciones administrativas.'
+                );
+
+                return;
+            }
             fetch('/api/actualizar_foto_perfil_ia', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },

@@ -491,6 +491,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // Inicializar Mapa base
     inicializarMapaSatelital();
+    aplicarRestriccionesMapa();
 
     // Obtener todas las mascotas del usuario logueado
     const storedUser = JSON.parse(
@@ -515,6 +516,70 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 });
 
+function aplicarRestriccionesMapa() {
+    const mascota = listaMascotasGlobal[mascotaSeleccionadaIndex];
+
+    const estado = String(
+        mascota?.estado_registro || ''
+    ).trim().toLowerCase();
+
+    const permitido = estado === 'activo';
+
+    const inputRadio = document.getElementById('input-radio');
+    const btnSimular = document.getElementById('btn-simular-perimetro');
+
+    if (inputRadio) {
+        inputRadio.disabled = !permitido;
+        inputRadio.style.opacity = permitido ? '1' : '0.5';
+    }
+
+    if (btnSimular) {
+        btnSimular.disabled = !permitido;
+        btnSimular.style.opacity = permitido ? '1' : '0.5';
+        btnSimular.style.cursor = permitido ? 'pointer' : 'not-allowed';
+    }
+
+    let aviso = document.getElementById('aviso-restriccion-mapa');
+
+    if (!aviso) {
+        aviso = document.createElement('div');
+        aviso.id = 'aviso-restriccion-mapa';
+
+        aviso.style.cssText = `
+            background: #FFF6E3;
+            border: 1px solid #F5B942;
+            border-radius: 12px;
+            padding: 16px;
+            margin: 15px 0;
+            color: #92400E;
+            font-size: 14px;
+            line-height: 1.6;
+        `;
+
+        const selector = document.getElementById('select-mascota-mapa');
+
+        if (selector) {
+            selector.parentElement.insertAdjacentElement(
+                'afterend', aviso
+            );
+        }
+    }
+
+    aviso.hidden = permitido;
+
+    if (!permitido) {
+        aviso.innerHTML = estado === 'suspendido'
+            ? `<strong>🔒 Restricción administrativa</strong>
+               <p>Esta mascota se encuentra suspendida temporalmente.
+               Puedes consultar su información, pero no modificar
+               la geocerca ni simular alertas.</p>`
+            : `<strong>🔒 Operaciones no disponibles</strong>
+               <p>No hay una mascota activa seleccionada.</p>`;
+    }
+
+    return permitido;
+}
+
 function poblarSelectorMascotas() {
     const select = document.getElementById('select-mascota-mapa');
     if (!select) return;
@@ -533,15 +598,18 @@ function cambiarMascotaMapa(index) {
 
 function seleccionarMascotaEnMapa(index) {
     if (!listaMascotasGlobal[index]) return;
+
     mascotaSeleccionadaIndex = index;
     let m = listaMascotasGlobal[index];
+
+    aplicarRestriccionesMapa();
 
     mascotaInfo = {
         nombre: m.nombre_mascota,
         tutor: m.nom_tutor || 'No registrado',
         tel: m.tel_cont_1 || m.tel_cont_2 || 'No registrado',
         token: m.token_nfc || 'N/A',
-        email: m.email_tutor || 'kevinurielremigioelizalde@gmail.com'
+        email: m.email_tutor || ''
     };
 
     // Actualizar ID del collar en el panel de telemetría con el token de esta mascota
@@ -623,8 +691,24 @@ function centrarMapaEn(lat, lng) {
 }
 
 function actualizarRadioGeocerca(nuevoRadio) {
-    radioGeocercaMetros = parseFloat(nuevoRadio) || 100;
-    if (circuloGeocerca) circuloGeocerca.setRadius(radioGeocercaMetros);
+
+    if (!aplicarRestriccionesMapa()) {
+        return;
+    }
+
+    const radio = parseFloat(nuevoRadio);
+
+    if (!Number.isFinite(radio) || radio <= 0) {
+        document.getElementById('input-radio').value =
+            radioGeocercaMetros;
+        return;
+    }
+
+    radioGeocercaMetros = radio;
+
+    if (circuloGeocerca) {
+        circuloGeocerca.setRadius(radioGeocercaMetros);
+    }
 }
 
 function actualizarCoordenadasUI(lat, lng) {
@@ -632,11 +716,35 @@ function actualizarCoordenadasUI(lat, lng) {
 }
 
 // Función toggle para simular salida y regreso con la mascota activa en pantalla
-function toggleSimulacionGeocerca() {
-    if (!centroGeocerca) return;
+async function toggleSimulacionGeocerca() {
+
+    if (!aplicarRestriccionesMapa()) {
+        return;
+    }
+
+    if (!centroGeocerca || !markerMascota || !map) return;
     const btnSimular = document.getElementById('btn-simular-perimetro');
 
     if (!estaFueraDeZona) {
+
+    const indiceOriginal = mascotaSeleccionadaIndex;
+
+    const boton = document.getElementById(
+        'btn-simular-perimetro'
+    );
+
+    boton.disabled = true;
+
+    const autorizado = await enviarAlertaServidor();
+
+    aplicarRestriccionesMapa();
+
+    if (!autorizado ||
+        indiceOriginal !== mascotaSeleccionadaIndex ||
+        !aplicarRestriccionesMapa()) {
+
+        return;
+    }
         let latFuera = centroGeocerca[0] + 0.0015; 
         let lngFuera = centroGeocerca[1];
 
@@ -654,7 +762,7 @@ function toggleSimulacionGeocerca() {
         let fechaStr = ahora.toLocaleDateString();
         let horaStr = ahora.toLocaleTimeString();
 
-        enviarAlertaServidor(fechaStr, horaStr);
+        
 
         alert(`⚠️ ALERTA KOVA IoT ⚠️\n\nTu familiar "${mascotaInfo.nombre}" ha salido de la cerca.\n\n📅 Fecha: ${fechaStr}\n⏰ Hora: ${horaStr}\n\n📋 Datos de la Mascota:\n- Tutor: ${mascotaInfo.tutor}\n- Teléfono: ${mascotaInfo.tel}\n- Token NFC: ${mascotaInfo.token}`);
 
@@ -680,20 +788,66 @@ function toggleSimulacionGeocerca() {
     }
 }
 
-function enviarAlertaServidor(fecha, hora) {
-    fetch('/api/enviar_alerta_geocerca', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-            nombre_mascota: mascotaInfo.nombre,
-            tutor: mascotaInfo.tutor,
-            email: mascotaInfo.email,
-            telefono: mascotaInfo.tel,
-            token_nfc: mascotaInfo.token,
-            fecha: fecha,
-            hora: hora
-        })
-    }).then(res => res.json()).catch(err => console.log("Error al notificar:", err));
+async function enviarAlertaServidor() {
+
+    const mascota =
+        listaMascotasGlobal[mascotaSeleccionadaIndex];
+
+    if (!mascota || !aplicarRestriccionesMapa()) {
+        return false;
+    }
+
+    try {
+
+        const respuesta = await fetch(
+            '/api/enviar_alerta_geocerca',
+            {
+                method: 'POST',
+                credentials: 'same-origin',
+
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+
+                body: JSON.stringify({
+                    id_mascota: Number(mascota.id_mascota)
+                })
+            }
+        );
+
+        const datos = await respuesta.json();
+
+        if (!respuesta.ok || !datos.success) {
+
+            alert(
+                datos.message ||
+                'No fue posible autorizar la simulación.'
+            );
+
+            return false;
+        }
+
+        console.log(
+            'KOVA - Simulación autorizada:',
+            datos
+        );
+
+        return true;
+
+    } catch (error) {
+
+        console.error(
+            'Error al validar alerta:',
+            error
+        );
+
+        alert(
+            'No fue posible verificar los permisos ' +
+            'con el servidor de KOVA.'
+        );
+
+        return false;
+    }
 }
 
 function cerrarSesion() {

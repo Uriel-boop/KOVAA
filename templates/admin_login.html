@@ -1,0 +1,222 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <meta name="robots" content="noindex, nofollow">
+
+    <title>Acceso Administrativo | KOVA</title>
+
+    <link rel="stylesheet"
+          href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+
+    <script src="{{ url_for('static', filename='js/admin_login.js') }}"></script>
+</head>
+
+<body>
+
+    <!-- ENCABEZADO -->
+    <header class="admin-header">
+
+        <a href="/" class="brand">
+            <i class="fa-solid fa-paw"></i>
+
+            <div class="brand-text">
+                <span class="brand-name">KOVA</span>
+                <span class="brand-subtitle">
+                    UNIVERSO CHIHUAHUA 360°
+                </span>
+            </div>
+        </a>
+
+        <div class="admin-header-label">
+            <i class="fa-solid fa-shield-halved"></i>
+            Portal administrativo
+        </div>
+
+    </header>
+
+    <!-- CONTENIDO PRINCIPAL -->
+    <main class="login-container">
+
+        <section class="welcome-panel">
+
+            <span class="welcome-badge">
+                <i class="fa-solid fa-shield-halved"></i>
+                Administración KOVA
+            </span>
+
+            <h1>
+                Gestiona el universo
+                <span>KOVA.</span>
+            </h1>
+
+            <p>
+                Administra usuarios, mascotas, productos,
+                servicios, suscripciones y operaciones
+                desde un mismo entorno digital.
+            </p>
+
+            <div class="welcome-features">
+
+                <div class="feature">
+                    <i class="fa-solid fa-users"></i>
+                    Gestión de usuarios
+                </div>
+
+                <div class="feature">
+                    <i class="fa-solid fa-chart-line"></i>
+                    Estadísticas y ventas
+                </div>
+
+                <div class="feature">
+                    <i class="fa-solid fa-globe"></i>
+                    Contacto y redes sociales
+                </div>
+
+                <div class="feature">
+                    <i class="fa-solid fa-lock"></i>
+                    Control y seguridad
+                </div>
+
+            </div>
+
+        </section>
+
+        <!-- TARJETA DE INICIO DE SESIÓN -->
+        <section class="login-card">
+
+            <div class="security-icon">
+                <i class="fa-solid fa-user-shield"></i>
+            </div>
+
+            <h2>Bienvenido, administrador</h2>
+
+            <p class="login-description">
+                Ingresa tus credenciales para acceder
+                al panel de control de KOVA.
+            </p>
+
+            <form id="adminLoginForm" method="post">
+
+                <input type="hidden"
+                       id="csrfToken"
+                       value="{{ csrf_token }}">
+
+                <div class="form-group">
+
+                    <label for="correo">
+                        Correo electrónico
+                    </label>
+
+                    <div class="input-container">
+
+                        <i class="fa-solid fa-envelope input-icon"></i>
+
+                        <input type="email"
+                               id="correo"
+                               name="correo"
+                               placeholder="Correo administrativo"
+                               autocomplete="username"
+                               maxlength="150"
+                               required>
+
+                    </div>
+
+                </div>
+
+                <div class="form-group">
+
+                    <label for="contrasena">
+                        Contraseña
+                    </label>
+
+                    <div class="input-container">
+
+                        <i class="fa-solid fa-lock input-icon"></i>
+
+                        <input type="password"
+                               id="contrasena"
+                               name="contrasena"
+                               placeholder="Ingresa tu contraseña"
+                               autocomplete="current-password"
+                               maxlength="256"
+                               required>
+
+                        <button type="button"
+                                id="togglePassword"
+                                class="toggle-password"
+                                aria-label="Mostrar contraseña"
+                                aria-pressed="false">
+
+                            <i class="fa-solid fa-eye"></i>
+
+                        </button>
+
+                    </div>
+
+                </div>
+
+                <div id="loginMessage"
+                     class="login-message"
+                     role="status"
+                     aria-live="polite"
+                     hidden>
+                </div>
+
+                <button type="submit"
+                        id="loginButton"
+                        class="login-button">
+
+                    <i class="fa-solid fa-right-to-bracket"></i>
+
+                    <span id="buttonText">
+                        Iniciar sesión
+                    </span>
+
+                </button>
+
+                <noscript>
+                    Es necesario habilitar JavaScript
+                    para iniciar sesión.
+                </noscript>
+
+            </form>
+
+            <div class="security-notice">
+                <i class="fa-solid fa-shield-halved"></i>
+                Acceso exclusivo para personal autorizado
+            </div>
+
+            <a href="/" class="back-link">
+                <i class="fa-solid fa-arrow-left"></i>
+                Volver a KOVA
+            </a>
+
+        </section>
+
+    </main>
+
+    <!-- PIE DE PÁGINA -->
+    <footer class="admin-footer">
+
+        <p>
+            © 2026 KOVA · Universo Chihuahua 360°
+        </p>
+
+        <p>
+            Desarrollado por JJM Tecnologías Innovadoras,
+            S.A. de C.V.
+        </p>
+
+    </footer>
+
+    <link rel="stylesheet"
+      href="{{ url_for('static', filename='css/admin_login.css') }}">
+
+</body>
+</html>

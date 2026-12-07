@@ -1,11 +1,57 @@
+
 import base64
 import datetime
 from datetime import datetime, timedelta
 import os
 import random
 import re
-from flask import Flask, jsonify, request, render_template, send_from_directory, session, redirect
-from werkzeug.security import generate_password_hash, check_password_hash
+import json
+import shutil
+import io
+import secrets
+import hmac
+
+from flask import (
+    Flask,
+    jsonify,
+    request,
+    render_template,
+    send_from_directory,
+    session,
+    redirect
+)
+
+from werkzeug.security import (
+    generate_password_hash,
+    check_password_hash
+)
+
+from werkzeug.utils import secure_filename
+from werkzeug.middleware.proxy_fix import ProxyFix
+
+from datetime import timedelta as session_timedelta
+
+from flask_cors import CORS
+from flask_mail import Mail, Message
+
+from google.auth.transport import requests as google_requests
+from google.oauth2 import id_token
+
+import mysql.connector
+import requests
+
+from twilio.rest import Client
+
+from pathlib import Path
+from uuid import uuid4
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+
+from PIL import Image, UnidentifiedImageError
+from rembg import remove
+
+from functools import wraps
+from hmac import compare_digest
+
 from datetime import timedelta as session_timedelta
 from flask_cors import CORS
 from flask_mail import Mail, Message
@@ -25,6 +71,8 @@ from PIL import Image, UnidentifiedImageError
 import io
 from rembg import remove
 from werkzeug.middleware.proxy_fix import ProxyFix
+from functools import wraps
+from hmac import compare_digest
 
 import secrets
 import hmac
@@ -119,7 +167,7 @@ if os.getenv("KOVA_TRUST_PROXY", "false").lower() == "true":
     )
 
 app.config.update(
-    SECRET_KEY=os.environ["KOVA_SECRET_KEY"],
+        SECRET_KEY=os.environ["KOVA_SECRET_KEY"],
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
     SESSION_COOKIE_SECURE=os.getenv("KOVA_HTTPS", "false").lower() == "true",
@@ -435,7 +483,14 @@ def home():
 
 @app.route('/login')
 def login_view():
-    return render_template('index.html')
+
+    if 'admin_csrf' not in session:
+        session['admin_csrf'] = secrets.token_hex(32)
+
+    return render_template(
+        'index.html',
+        csrf_token=session['admin_csrf']
+    )
 
 @app.route('/usuarios')
 def usuarios():
@@ -484,13 +539,16 @@ def api_login():
 
         data = request.get_json(silent=True) or {}
 
-        correo = data.get(
-            'correo_electronico', ''
-        ).strip()
+        correo = data.get('correo_electronico', '')
+        contrasena = data.get('contrasena', '')
 
-        contrasena = data.get(
-            'contrasena', ''
-        ).strip()
+        if not isinstance(correo, str) or not isinstance(contrasena, str):
+            return jsonify({
+                "success": False,
+                "message": "Credenciales no válidas."
+            }), 400
+
+        correo = correo.strip().lower()
 
         if not correo or not contrasena:
             return jsonify({
@@ -506,6 +564,43 @@ def api_login():
 
         conn = get_db_connection()
         cursor = conn.cursor(dictionary=True)
+
+                # ==================================================
+        # KOVA - IDENTIFICACION DE CUENTAS ADMINISTRATIVAS
+        # ==================================================
+
+        cursor.execute("""
+            SELECT id_administrador
+            FROM administradores
+            WHERE correo_electronico = %s
+            LIMIT 1
+        """, (correo.lower(),))
+
+        cuenta_administrativa = cursor.fetchone()
+        print(
+            "[KOVA ADMIN] Cuenta encontrada:",
+            cuenta_administrativa is not None,
+            flush=True
+        )
+
+        print(
+            "[KOVA LOGIN] Cuenta administrativa detectada:",
+            cuenta_administrativa is not None
+        )
+
+        if cuenta_administrativa:
+
+            cursor.close()
+            cursor = None
+
+            conn.close()
+            conn = None
+
+            return autenticar_administrador(
+                correo.lower(),
+                data.get('contrasena', ''),
+                data.get('csrf_token', '')
+            )
 
         cursor.execute("""
             SELECT
@@ -524,7 +619,7 @@ def api_login():
 
         credenciales_validas = False
 
-        if usuario and usuario['estado_cuenta'] == 'activo':
+        if usuario:
 
             almacenada = usuario.get('contrasena')
 
@@ -577,11 +672,49 @@ def api_login():
                 "message": "Correo o contraseña incorrectos."
             }), 401
 
+        # ==================================================
+        # KOVA - VALIDACION DEL ESTADO DE LA CUENTA
+        # ==================================================
+
+        estado_cuenta = str(
+            usuario.get('estado_cuenta') or ''
+        ).strip().lower()
+
+        if estado_cuenta == 'bloqueado':
+
+            return jsonify({
+                'success': False,
+                'codigo': 'CUENTA_BLOQUEADA',
+                'estado_cuenta': 'bloqueado',
+                'message': (
+                    'Tu cuenta ha sido bloqueada por la '
+                    'administración de KOVA. Comunícate '
+                    'con nuestro equipo de soporte.'
+                )
+            }), 403
+
+        if estado_cuenta == 'eliminado':
+
+            return jsonify({
+                'success': False,
+                'codigo': 'CUENTA_ELIMINADA',
+                'message': 'Esta cuenta ya no está disponible.'
+            }), 403
+
+        if estado_cuenta not in ('activo', 'suspendido'):
+
+            return jsonify({
+                'success': False,
+                'codigo': 'CUENTA_NO_DISPONIBLE',
+                'message': 'Tu cuenta no se encuentra habilitada.'
+            }), 403
+
         usuario.pop('contrasena', None)
-        usuario.pop('estado_cuenta', None)
+        usuario['estado_cuenta'] = estado_cuenta
 
         session.clear()
         session['id_usuario'] = usuario['id_usuario']
+        session['estado_cuenta'] = estado_cuenta
         session.permanent = True
 
         tipo_usuario = str(
@@ -633,14 +766,46 @@ def register():
         correo = data.get('correo_electronico', '').strip()
         telefono = data.get('telefono', '').strip()
         contrasena = data.get('contrasena', '').strip()
-        tipo_usuario = data.get('tipo_usuario', 'Titular de mascota').strip()
+        tipo_usuario = data.get(
+            'tipo_usuario',
+            'Titular de mascota'
+        ).strip()
+
+        # Roles permitidos para el registro público de KOVA
+        roles_permitidos = {
+            'Titular de mascota',
+            'Vendedor de Productos',
+            'Prestador de servicios'
+        }
+
+        if tipo_usuario not in roles_permitidos:
+            return jsonify({
+                "success": False,
+                "message": "El tipo de usuario seleccionado no está permitido."
+            }), 403
 
         if not nombre or not correo or not contrasena:
             return jsonify({"success": False, "message": "Por favor completa todos los campos obligatorios."}), 400
 
         conn = get_db_connection()
         cursor = conn.cursor(dictionary=True)
+                # Impedir el registro público de correos administrativos.
+        cursor.execute("""
+            SELECT id_administrador
+            FROM administradores
+            WHERE correo_electronico = %s
+            LIMIT 1
+        """, (correo.lower(),))
 
+        if cursor.fetchone():
+
+            cursor.close()
+            conn.close()
+
+            return jsonify({
+                "success": False,
+                "message": "Este correo no está disponible."
+            }), 400
         cursor.execute("SELECT id_usuario FROM usuarios WHERE correo_electronico = %s", (correo,))
         if cursor.fetchone():
             cursor.close()
@@ -900,8 +1065,13 @@ def listar_mascotas(id_usuario):
         conn = get_db_connection()
         cursor = conn.cursor(dictionary=True)
         cursor.execute(
-            "SELECT * FROM registro_mascota WHERE id_usuario = %s ORDER BY id_mascota DESC",
-            (id_usuario,)
+            """
+            SELECT *
+            FROM registro_mascota
+            WHERE id_usuario = %s
+            AND estado_registro IN ('activo', 'suspendido')
+            ORDER BY id_mascota DESC
+            """,(id_usuario,)
         )
         mascotas = cursor.fetchall()
         return jsonify({"status": "success", "mascotas": mascotas}), 200
@@ -1162,7 +1332,7 @@ def obtener_productos():
     try:
         conn = get_db_connection()
         cursor = conn.cursor(dictionary=True)
-        cursor.execute("SELECT * FROM productos_vendedor ORDER BY fecha_registro DESC")
+        cursor.execute("SELECT p.* FROM productos_vendedor p INNER JOIN usuarios u ON p.id_vendedor = u.id_usuario WHERE p.estado_publicacion = 'activo' AND u.estado_cuenta = 'activo' ORDER BY p.fecha_registro DESC")
         productos = cursor.fetchall()
         cursor.close()
         conn.close()
@@ -1176,7 +1346,7 @@ def obtener_productos_vendedor(id_vendedor):
     try:
         conn = get_db_connection()
         cursor = conn.cursor(dictionary=True)
-        cursor.execute("SELECT * FROM productos_vendedor WHERE id_vendedor = %s ORDER BY fecha_registro DESC", (id_vendedor,))
+        cursor.execute("SELECT * FROM productos_vendedor WHERE id_vendedor = %s AND estado_publicacion <> 'eliminado' ORDER BY fecha_registro DESC", (id_vendedor,))
         productos = cursor.fetchall()
         cursor.close()
         conn.close()
@@ -3197,17 +3367,49 @@ def crear_servicio():
 
 @app.route('/api/mis_servicios/<int:id_usuario>', methods=['GET'])
 def mis_servicios(id_usuario):
+
+    conn = None
+    cursor = None
+
     try:
+
         conn = get_db_connection()
         cursor = conn.cursor(dictionary=True)
-        cursor.execute("SELECT * FROM servicios WHERE id_usuario = %s ORDER BY fecha_registro DESC", (id_usuario,))
-        servicios = cursor.fetchall()
-        cursor.close()
-        conn.close()
-        return jsonify({"status": "success", "data": servicios, "servicios": servicios}), 200
-    except Exception as e:
-        return jsonify({"status": "error", "message": str(e)}), 500
 
+        cursor.execute("""
+            SELECT *
+            FROM servicios
+            WHERE id_usuario = %s
+            AND estado_publicacion <> 'eliminado'
+            ORDER BY id_servicio DESC
+        """, (id_usuario,))
+
+        servicios = cursor.fetchall()
+
+        return jsonify({
+            "status": "success",
+            "data": servicios,
+            "servicios": servicios
+        }), 200
+
+    except Exception:
+
+        app.logger.exception(
+            "Error al consultar los servicios del prestador."
+        )
+
+        return jsonify({
+            "status": "error",
+            "message": "No fue posible consultar tus servicios."
+        }), 500
+
+    finally:
+
+        if cursor is not None:
+            cursor.close()
+
+        if conn is not None:
+            conn.close()
 
 @app.route('/api/editar_servicio/<int:id_servicio>', methods=['POST', 'OPTIONS'])
 def editar_servicio(id_servicio):
@@ -3252,16 +3454,54 @@ def editar_servicio(id_servicio):
 
 @app.route('/api/catalogo_servicios', methods=['GET'])
 def catalogo_servicios():
+
+    conn = None
+    cursor = None
+
     try:
+
         conn = get_db_connection()
         cursor = conn.cursor(dictionary=True)
-        cursor.execute("SELECT * FROM servicios ORDER BY fecha_registro DESC")
+
+        cursor.execute("""
+            SELECT s.*
+            FROM servicios AS s
+
+            INNER JOIN usuarios AS u
+                ON s.id_usuario = u.id_usuario
+
+            WHERE s.estado_publicacion = 'activo'
+            AND u.estado_cuenta = 'activo'
+
+            ORDER BY s.id_servicio DESC
+        """)
+
         servicios = cursor.fetchall()
-        cursor.close()
-        conn.close()
-        return jsonify({"status": "success", "data": servicios, "servicios": servicios}), 200
-    except Exception as e:
-        return jsonify({"status": "error", "message": str(e)}), 500
+
+        return jsonify({
+            "status": "success",
+            "data": servicios,
+            "servicios": servicios
+        }), 200
+
+    except Exception:
+
+        app.logger.exception(
+            "Error al consultar el catálogo de servicios."
+        )
+
+        return jsonify({
+            "status": "error",
+            "message": "No fue posible consultar el catálogo."
+        }), 500
+
+    finally:
+
+        if cursor is not None:
+            cursor.close()
+
+        if conn is not None:
+            conn.close()
 
 @app.route('/api/eliminar_servicio/<int:id_servicio>', methods=['DELETE', 'OPTIONS'])
 def eliminar_servicio(id_servicio):
@@ -3488,67 +3728,279 @@ def obtener_historial(id_mascota):
 def servir_uploads(filename):
     return send_from_directory(app.config['UPLOAD_FOLDER'], filename)
 
-# -------------------------------------------------------------------
-# ENDPOINT DE AUTENTICACIÓN CON GOOGLE
-# -------------------------------------------------------------------
+# ============================================================
+# KOVA - AUTENTICACION CON GOOGLE Y CONTROL DE CUENTAS
+# ============================================================
 
 @app.route('/api/google_login', methods=['POST', 'OPTIONS'])
 def google_login():
+
     if request.method == 'OPTIONS':
         return '', 200
 
+    conn = None
+    cursor = None
+
     try:
-        data = request.get_json() or {}
+
+        data = request.get_json(silent=True)
+
+        if not isinstance(data, dict):
+
+            return jsonify({
+                "success": False,
+                "message": "Solicitud no válida."
+            }), 400
+
         token = data.get('credential')
 
-        if not token:
-            return jsonify({"success": False, "message": "Token de Google no proporcionado."}), 400
+        if not isinstance(token, str) or not token:
 
-        # Verificar el token enviado por la API oficial de Google
-        idinfo = id_token.verify_oauth2_token(
-            token, google_requests.Request(), GOOGLE_CLIENT_ID
-        )
+            return jsonify({
+                "success": False,
+                "message": "Token de Google no proporcionado."
+            }), 400
+
+        # ================================================
+        # VERIFICAR IDENTIDAD CON GOOGLE
+        # ================================================
+
+        try:
+
+            idinfo = id_token.verify_oauth2_token(
+                token,
+                google_requests.Request(),
+                GOOGLE_CLIENT_ID
+            )
+
+        except ValueError:
+
+            return jsonify({
+                "success": False,
+                "message": "Credencial de Google no válida."
+            }), 401
 
         email = idinfo.get('email')
         nombre = idinfo.get('name', 'Usuario Google')
 
+        if (
+            not email
+            or idinfo.get('email_verified') is not True
+        ):
+
+            return jsonify({
+                "success": False,
+                "message": (
+                    "Google no ha verificado "
+                    "tu correo electrónico."
+                )
+            }), 403
+
+        # ================================================
+        # CONSULTAR USUARIO EN MYSQL
+        # ================================================
+
         conn = get_db_connection()
         cursor = conn.cursor(dictionary=True)
 
-        cursor.execute("SELECT id_usuario, nombre_completo, correo_electronico, telefono, tipo_usuario FROM usuarios WHERE correo_electronico = %s", (email,))
+        consulta_usuario = """
+            SELECT
+                id_usuario,
+                nombre_completo,
+                correo_electronico,
+                telefono,
+                tipo_usuario,
+                estado_cuenta,
+                motivo_estado
+            FROM usuarios
+            WHERE correo_electronico = %s
+        """
+
+        cursor.execute(
+            consulta_usuario,
+            (email,)
+        )
+
         usuario = cursor.fetchone()
 
-        # Si el usuario no existe en la BD, lo registramos automáticamente como Titular de mascota
+        # ================================================
+        # REGISTRAR NUEVOS USUARIOS
+        # ================================================
+
         if not usuario:
-            cursor.execute(
-                "INSERT INTO usuarios (nombre_completo, correo_electronico, tipo_usuario) VALUES (%s, %s, %s)",
-                (nombre, email, 'Titular de mascota')
-            )
+
+            cursor.execute("""
+                INSERT INTO usuarios (
+                    nombre_completo,
+                    correo_electronico,
+                    tipo_usuario,
+                    estado_cuenta
+                )
+                VALUES (%s, %s, %s, %s)
+            """, (
+                nombre,
+                email,
+                'Titular de mascota',
+                'activo'
+            ))
+
             conn.commit()
-            cursor.execute("SELECT id_usuario, nombre_completo, correo_electronico, telefono, tipo_usuario FROM usuarios WHERE correo_electronico = %s", (email,))
+
+            cursor.execute(
+                consulta_usuario,
+                (email,)
+            )
+
             usuario = cursor.fetchone()
 
-        cursor.close()
-        conn.close()
+        if not usuario:
+
+            return jsonify({
+                "success": False,
+                "message": "No fue posible recuperar la cuenta."
+            }), 500
+
+        # ================================================
+        # VALIDAR ESTADO ADMINISTRATIVO
+        # ================================================
+
+        estado_cuenta = str(
+            usuario.get('estado_cuenta') or ''
+        ).strip().lower()
+
+        # CUENTA BLOQUEADA
+
+        if estado_cuenta == 'bloqueado':
+
+            return jsonify({
+                "success": False,
+                "status": "error",
+                "codigo": "CUENTA_BLOQUEADA",
+                "estado_cuenta": "bloqueado",
+                "message": (
+                    "Tu cuenta ha sido bloqueada "
+                    "por la administración de KOVA. "
+                    "Comunícate con nuestro equipo de soporte."
+                )
+            }), 403
+
+        # CUENTA ELIMINADA
+
+        if estado_cuenta == 'eliminado':
+
+            return jsonify({
+                "success": False,
+                "status": "error",
+                "codigo": "CUENTA_ELIMINADA",
+                "message": (
+                    "Esta cuenta ya no está disponible."
+                )
+            }), 403
+
+        # CUENTA NO HABILITADA
+
+        if estado_cuenta not in (
+            'activo',
+            'suspendido'
+        ):
+
+            return jsonify({
+                "success": False,
+                "status": "error",
+                "codigo": "CUENTA_NO_DISPONIBLE",
+                "message": (
+                    "Tu cuenta no se encuentra habilitada."
+                )
+            }), 403
+
+        # ================================================
+        # CREAR SESION AUTORIZADA
+        # ================================================
 
         session.clear()
+
         session['id_usuario'] = usuario['id_usuario']
+
+        session['estado_cuenta'] = estado_cuenta
+
         session.permanent = True
 
-        tipo_usuario = str(usuario.get('tipo_usuario', 'Titular de mascota')).strip()
+        tipo_usuario = str(
+            usuario.get('tipo_usuario')
+            or 'Titular de mascota'
+        ).strip()
+
+        usuario['estado_cuenta'] = estado_cuenta
+
+        motivo_estado = usuario.pop(
+            'motivo_estado',
+            None
+        )
+
+        # ================================================
+        # CUENTA SUSPENDIDA
+        # ================================================
+
+        if estado_cuenta == 'suspendido':
+
+            return jsonify({
+                "success": True,
+                "status": "success",
+                "codigo": "CUENTA_SUSPENDIDA",
+                "estado_cuenta": "suspendido",
+                "operaciones_permitidas": False,
+                "motivo": motivo_estado,
+                "message": (
+                    "Tu cuenta está suspendida. "
+                    "Puedes ingresar, pero no podrás "
+                    "realizar operaciones hasta que "
+                    "sea reactivada."
+                ),
+                "user": usuario,
+                "tipo_usuario": tipo_usuario
+            }), 200
+
+        # ================================================
+        # CUENTA ACTIVA
+        # ================================================
 
         return jsonify({
             "success": True,
             "status": "success",
-            "message": f"¡Bienvenido, {usuario['nombre_completo']}!",
+            "estado_cuenta": "activo",
+            "operaciones_permitidas": True,
+            "message": (
+                f"¡Bienvenido, {usuario['nombre_completo']}!"
+            ),
             "user": usuario,
             "tipo_usuario": tipo_usuario
         }), 200
 
-    except Exception as e:
-        print("Error en /api/google_login:", str(e))
-        return jsonify({"success": False, "message": f"Error al autenticar con Google: {str(e)}"}), 500
+    except Exception:
 
+        if conn is not None:
+            conn.rollback()
+
+        app.logger.exception(
+            "Error durante la autenticación con Google."
+        )
+
+        return jsonify({
+            "success": False,
+            "status": "error",
+            "message": (
+                "No fue posible iniciar sesión con Google. "
+                "Intenta nuevamente."
+            )
+        }), 500
+
+    finally:
+
+        if cursor is not None:
+            cursor.close()
+
+        if conn is not None:
+            conn.close()
 
 # ============================================================
 # KOVA - PERFIL DE USUARIO
@@ -3595,7 +4047,7 @@ def consultar_compras_perfil():
 
         usuario = cursor.fetchone()
 
-        if not usuario or usuario['estado_cuenta'] != 'activo':
+        if not usuario or usuario['estado_cuenta'] not in ('activo', 'suspendido'):
             return jsonify({
                 'success': False,
                 'message': 'Cuenta no disponible.'
@@ -3726,7 +4178,7 @@ def activos_del_perfil():
 
         usuario = cursor.fetchone()
 
-        if not usuario or usuario['estado_cuenta'] != 'activo':
+        if not usuario or usuario['estado_cuenta'] not in ('activo', 'suspendido'):
             return jsonify({
                 'success': False,
                 'message': 'Cuenta no disponible.'
@@ -3863,11 +4315,43 @@ def api_perfil():
                 'message': 'Usuario no encontrado.'
             }), 404
 
-        if cuenta['estado_cuenta'] != 'activo':
+        estado_cuenta = str(
+            cuenta.get('estado_cuenta') or ''
+        ).strip().lower()
+
+        # Impedir el acceso a cuentas bloqueadas,
+        # eliminadas o no disponibles.
+
+        if estado_cuenta not in ('activo', 'suspendido'):
+
             session.clear()
+
             return jsonify({
                 'success': False,
-                'message': 'La cuenta no está activa.'
+                'codigo': 'ACCESO_RESTRINGIDO',
+                'message': (
+                    'Tu cuenta tiene restringido el acceso. '
+                    'Comunícate con soporte de KOVA.'
+                )
+            }), 403
+
+        # Permitir consultar el perfil, pero impedir
+        # modificaciones cuando la cuenta esté suspendida.
+
+        if (
+            estado_cuenta == 'suspendido'
+            and request.method not in ('GET', 'HEAD')
+        ):
+
+            return jsonify({
+                'success': False,
+                'codigo': 'CUENTA_SUSPENDIDA',
+                'estado_cuenta': 'suspendido',
+                'message': (
+                    'Tu cuenta está suspendida. '
+                    'No puedes modificar tu perfil '
+                    'hasta que sea reactivada.'
+                )
             }), 403
 
         # Actualizar datos personales
@@ -4106,12 +4590,13 @@ def mascotas_del_perfil():
 
         usuario = cursor.fetchone()
 
-        if not usuario or usuario['estado_cuenta'] != 'activo':
+        if not usuario or usuario['estado_cuenta'] not in ('activo', 'suspendido'):
             return jsonify({
                 'success': False,
                 'message': 'Cuenta no disponible.'
             }), 403
 
+        
         cursor.execute("""
             SELECT
                 id_mascota,
@@ -4120,11 +4605,14 @@ def mascotas_del_perfil():
                 sexo,
                 color,
                 imagen,
-                fecha_nacimiento
+                fecha_nacimiento,
+                estado_registro
             FROM registro_mascota
             WHERE id_usuario = %s
+            AND estado_registro IN ('activo', 'suspendido')
             ORDER BY id_mascota DESC
         """, (id_usuario,))
+
 
         mascotas = cursor.fetchall()
 
@@ -4211,7 +4699,7 @@ def eliminar_mascota_perfil(id_mascota):
 
         # Verificar que la mascota pertenezca al usuario
         cursor.execute("""
-            SELECT id_mascota, nombre_mascota
+            SELECT id_mascota, nombre_mascota, estado_registro
             FROM registro_mascota
             WHERE id_mascota = %s
               AND id_usuario = %s
@@ -4219,6 +4707,20 @@ def eliminar_mascota_perfil(id_mascota):
         """, (id_mascota, id_usuario))
 
         mascota = cursor.fetchone()
+
+        if mascota and mascota['estado_registro'] != 'activo':
+
+            conexion.rollback()
+
+            return jsonify({
+                'success': False,
+                'codigo': 'MASCOTA_RESTRINGIDA',
+                'message': (
+                    'Esta mascota tiene una restricción '
+                    'administrativa. Contacta con el '
+                    'equipo de soporte de KOVA.'
+                )
+            }), 403
 
         if not mascota:
 
@@ -4229,30 +4731,21 @@ def eliminar_mascota_perfil(id_mascota):
                 'message': 'Mascota no encontrada.'
             }), 404
 
-        # Eliminar registros de la galería
+        # KOVA - ELIMINACION LOGICA DE MASCOTA
         cursor.execute("""
-            DELETE FROM galeria_ia
-            WHERE id_mascota = %s
-        """, (id_mascota,))
-
-        # Eliminar historial clínico
-        cursor.execute("""
-            DELETE FROM historial_clinico
-            WHERE id_mascota = %s
-        """, (id_mascota,))
-
-        # Eliminar actividades médicas
-        cursor.execute("""
-            DELETE FROM actividades_medicas
-            WHERE id_mascota = %s
-        """, (id_mascota,))
-
-        # Eliminar el registro principal
-        cursor.execute("""
-            DELETE FROM registro_mascota
+            UPDATE registro_mascota
+            SET
+                estado_registro = 'eliminado',
+                motivo_baja = %s,
+                id_admin_baja = NULL
             WHERE id_mascota = %s
               AND id_usuario = %s
-        """, (id_mascota, id_usuario))
+              AND estado_registro = 'activo'
+        """, (
+            'Baja solicitada por el titular de la mascota.',
+            id_mascota,
+            id_usuario
+        ))
 
         if cursor.rowcount != 1:
             raise RuntimeError(
@@ -5109,6 +5602,1983 @@ def conciliar_suscripciones_cli():
         f'Suscripciones consultadas: {procesadas}. '
         f'Errores: {errores}.'
     )
+
+
+# ==========================================================
+# KOVA - SEGURIDAD Y AUTENTICACIÓN ADMINISTRATIVA
+# ==========================================================
+
+def administrador_requerido(funcion):
+
+    @wraps(funcion)
+    def verificar_administrador(*args, **kwargs):
+
+        id_admin = session.get('admin_id')
+
+        if not id_admin:
+            return redirect('/login')
+
+        conn = None
+        cursor = None
+
+        try:
+            conn = get_db_connection()
+            cursor = conn.cursor(dictionary=True)
+
+            cursor.execute("""
+                SELECT id_administrador,
+                       nombre_completo,
+                       rol,
+                       activo
+                FROM administradores
+                WHERE id_administrador = %s
+            """, (id_admin,))
+
+            administrador = cursor.fetchone()
+
+            if (
+                not administrador
+                or administrador['activo'] != 1
+                or administrador['rol'] not in (
+                    'administrador',
+                    'superadministrador'
+                )
+            ):
+                session.pop('admin_id', None)
+                session.pop('admin_nombre', None)
+                session.pop('admin_rol', None)
+                session.pop('admin_csrf', None)
+
+                return redirect('/login')
+
+            session['admin_nombre'] = (
+                administrador['nombre_completo']
+            )
+
+            session['admin_rol'] = administrador['rol']
+
+        except Exception:
+            app.logger.exception(
+                "Error al verificar sesión administrativa"
+            )
+
+            return "Servicio temporalmente no disponible", 503
+
+        finally:
+            if cursor is not None:
+                cursor.close()
+
+            if conn is not None:
+                conn.close()
+
+        return funcion(*args, **kwargs)
+
+    return verificar_administrador
+
+
+# ==========================================================
+# KOVA - INICIO DE SESIÓN ADMINISTRATIVO
+# ==========================================================
+
+@app.route('/admin/login', methods=['GET', 'POST'])
+def admin_login():
+
+    if request.method == 'GET':
+        return redirect('/login')
+
+    data = request.get_json(silent=True) or {}
+
+    if not isinstance(data, dict):
+        return jsonify({
+            'success': False,
+            'message': 'Solicitud incorrecta.'
+        }), 400
+
+    return autenticar_administrador(
+        data.get('correo', ''),
+        data.get('contrasena', ''),
+        data.get('csrf_token', '')
+    )
+
+
+# ==========================================================
+# KOVA - VALIDACION CENTRALIZADA DE ADMINISTRADORES
+# ==========================================================
+
+def autenticar_administrador(correo, contrasena, token):
+
+    token_sesion = session.get('admin_csrf', '')
+
+    if (
+        not isinstance(token, str)
+        or not token_sesion
+        or not compare_digest(token, token_sesion)
+    ):
+        return jsonify({
+            'success': False,
+            'message': 'Solicitud no autorizada.'
+        }), 403
+
+    if (
+        not isinstance(correo, str)
+        or not isinstance(contrasena, str)
+    ):
+        return jsonify({
+            'success': False,
+            'message': 'Credenciales incorrectas.'
+        }), 400
+
+    correo = correo.strip().lower()
+
+    if (
+        not correo
+        or not contrasena
+        or len(correo) > 150
+        or len(contrasena) > 256
+    ):
+        return jsonify({
+            'success': False,
+            'message': 'Ingresa credenciales válidas.'
+        }), 400
+
+    conn = None
+    cursor = None
+
+    try:
+
+        conn = get_db_connection()
+        conn.start_transaction()
+
+        cursor = conn.cursor(dictionary=True)
+
+        cursor.execute("""
+            SELECT *,
+                   (
+                       bloqueado_hasta IS NOT NULL
+                       AND bloqueado_hasta > NOW()
+                   ) AS bloqueo_vigente
+            FROM administradores
+            WHERE correo_electronico = %s
+            LIMIT 1
+            FOR UPDATE
+        """, (correo,))
+
+        administrador = cursor.fetchone()
+                # DIAGNOSTICO TEMPORAL KOVA
+        print("\n========== DIAGNOSTICO ADMIN KOVA ==========")
+        print("Host MySQL:", DB_CONFIG["host"])
+        print("Puerto MySQL:", DB_CONFIG["port"])
+        print("Base de datos:", DB_CONFIG["database"])
+        print("Cuenta encontrada:", administrador is not None)
+
+        if administrador:
+            print("ID:", administrador["id_administrador"])
+            print("Rol:", administrador["rol"])
+            print("Activo:", administrador["activo"])
+            print("Intentos fallidos:", administrador["intentos_fallidos"])
+            print("Bloqueado hasta:", administrador["bloqueado_hasta"])
+            print("Bloqueo vigente:", administrador["bloqueo_vigente"])
+            print(
+                "Contraseña coincide:",
+                check_password_hash(
+                    administrador["contrasena"],
+                    contrasena
+                )
+            )
+
+        print("============================================\n")
+
+        mensaje_error = (
+            'Correo o contraseña incorrectos.'
+        )
+
+        if (
+            not administrador
+            or administrador['activo'] != 1
+            or administrador['rol'] not in (
+                'administrador',
+                'superadministrador'
+            )
+        ):
+
+            conn.rollback()
+
+            return jsonify({
+                'success': False,
+                'message': mensaje_error
+            }), 401
+
+        if administrador['bloqueo_vigente']:
+
+            conn.rollback()
+
+            return jsonify({
+                'success': False,
+                'message': mensaje_error
+            }), 401
+
+        if not check_password_hash(
+            administrador['contrasena'],
+            contrasena
+        ):
+
+            intentos = administrador['intentos_fallidos']
+
+            if administrador['bloqueado_hasta'] is not None:
+                intentos = 0
+
+            intentos += 1
+
+            if intentos >= 5:
+
+                cursor.execute("""
+                    UPDATE administradores
+                    SET intentos_fallidos = %s,
+                        bloqueado_hasta =
+                            DATE_ADD(NOW(), INTERVAL 15 MINUTE)
+                    WHERE id_administrador = %s
+                """, (
+                    intentos,
+                    administrador['id_administrador']
+                ))
+
+            else:
+
+                cursor.execute("""
+                    UPDATE administradores
+                    SET intentos_fallidos = %s,
+                        bloqueado_hasta = NULL
+                    WHERE id_administrador = %s
+                """, (
+                    intentos,
+                    administrador['id_administrador']
+                ))
+
+            conn.commit()
+
+            return jsonify({
+                'success': False,
+                'message': mensaje_error
+            }), 401
+
+        cursor.execute("""
+            UPDATE administradores
+            SET intentos_fallidos = 0,
+                bloqueado_hasta = NULL,
+                ultimo_acceso = NOW()
+            WHERE id_administrador = %s
+        """, (
+            administrador['id_administrador'],
+        ))
+
+        conn.commit()
+
+        # Eliminar cualquier sesión anterior.
+        session.clear()
+
+        # Crear sesión exclusivamente administrativa.
+        session['admin_id'] = (
+            administrador['id_administrador']
+        )
+
+        session['admin_nombre'] = (
+            administrador['nombre_completo']
+        )
+
+        session['admin_rol'] = administrador['rol']
+
+        session['admin_csrf'] = secrets.token_hex(32)
+
+        session.permanent = False
+
+        return jsonify({
+            'success': True,
+            'status': 'success',
+            'message': 'Acceso administrativo autorizado.',
+            'tipo_usuario': 'administrador',
+            'rol': administrador['rol'],
+            'redirect': '/admin'
+        }), 200
+
+    except Exception:
+
+        if conn is not None:
+            conn.rollback()
+
+        app.logger.exception(
+            'Error de autenticación administrativa.'
+        )
+
+        return jsonify({
+            'success': False,
+            'message': 'Servicio temporalmente no disponible.'
+        }), 503
+
+    finally:
+
+        if cursor is not None:
+            cursor.close()
+
+        if conn is not None:
+            conn.close()
+
+# ==========================================================
+# KOVA - PANEL ADMINISTRATIVO
+# ==========================================================
+
+@app.route('/admin')
+@administrador_requerido
+def admin_dashboard():
+
+    return render_template(
+        'admin_dashboard.html',
+        administrador={
+            'id': session.get('admin_id'),
+            'nombre': session.get('admin_nombre'),
+            'rol': session.get('admin_rol')
+        },
+        csrf_token=session.get('admin_csrf')
+    )
+
+# ==========================================================
+# KOVA - ESTADISTICAS DEL PANEL ADMINISTRATIVO
+# ==========================================================
+
+@app.route('/api/admin/estadisticas', methods=['GET'])
+@administrador_requerido
+def admin_estadisticas():
+
+    conn = None
+    cursor = None
+
+    try:
+
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True)
+
+        consultas = {
+
+            'usuarios': """
+                SELECT COUNT(*) AS cantidad
+                FROM usuarios
+            """,
+
+            'usuarios_activos': """
+                SELECT COUNT(*) AS cantidad
+                FROM usuarios
+                WHERE estado_cuenta = 'activo'
+            """,
+
+            'mascotas': """
+                SELECT COUNT(*) AS cantidad
+                FROM registro_mascota
+            """,
+
+            'vendedores': """
+                SELECT COUNT(*) AS cantidad
+                FROM usuarios
+                WHERE tipo_usuario = 'Vendedor de Productos'
+            """,
+
+            'prestadores': """
+                SELECT COUNT(*) AS cantidad
+                FROM usuarios
+                WHERE tipo_usuario = 'Prestador de servicios'
+            """,
+
+            'productos': """
+                SELECT COUNT(*) AS cantidad
+                FROM productos_vendedor
+            """,
+
+            'servicios': """
+                SELECT COUNT(*) AS cantidad
+                FROM servicios
+            """,
+
+            'pedidos': """
+                SELECT COUNT(*) AS cantidad
+                FROM pedidos
+            """,
+
+            'pedidos_pagados': """
+                SELECT COUNT(*) AS cantidad
+                FROM pedidos
+                WHERE estado_pago = 'pagado'
+                  AND metodo_pago <> 'prueba'
+            """,
+
+            'suscripciones': """
+                SELECT COUNT(*) AS cantidad
+                FROM suscripciones
+            """,
+
+            'suscripciones_activas': """
+                SELECT COUNT(*) AS cantidad
+                FROM suscripciones
+                WHERE estado_pago = 'pagado'
+                  AND fecha_inicio <= UTC_TIMESTAMP()
+                  AND fecha_vencimiento > UTC_TIMESTAMP()
+            """,
+
+            'administradores': """
+                SELECT COUNT(*) AS cantidad
+                FROM administradores
+                WHERE activo = 1
+            """
+
+        }
+
+        estadisticas = {}
+
+        for indicador, consulta in consultas.items():
+
+            cursor.execute(consulta)
+
+            resultado = cursor.fetchone()
+
+            estadisticas[indicador] = int(
+                resultado['cantidad'] or 0
+            )
+
+        # INGRESOS POR PRODUCTOS
+
+        cursor.execute("""
+            SELECT COALESCE(SUM(total), 0) AS ingresos
+            FROM pedidos
+            WHERE estado_pago = 'pagado'
+              AND metodo_pago <> 'prueba'
+              AND moneda = 'MXN'
+        """)
+
+        ingresos_productos = (
+            cursor.fetchone()['ingresos'] or 0
+        )
+
+        # INGRESOS POR SUSCRIPCIONES
+
+        cursor.execute("""
+            SELECT COALESCE(SUM(importe), 0) AS ingresos
+            FROM suscripciones
+            WHERE estado_pago = 'pagado'
+              AND moneda = 'MXN'
+        """)
+
+        ingresos_suscripciones = (
+            cursor.fetchone()['ingresos'] or 0
+        )
+
+        estadisticas['ingresos_productos'] = float(
+            ingresos_productos
+        )
+
+        estadisticas['ingresos_suscripciones'] = float(
+            ingresos_suscripciones
+        )
+
+        estadisticas['ingresos_totales'] = float(
+            ingresos_productos + ingresos_suscripciones
+        )
+
+        respuesta = jsonify({
+            'success': True,
+            'estadisticas': estadisticas,
+            'sistema': {
+                'base_datos': True
+            }
+        })
+
+        respuesta.headers['Cache-Control'] = 'no-store'
+
+        return respuesta, 200
+
+    except Exception:
+
+        app.logger.exception(
+            'Error al consultar estadísticas administrativas.'
+        )
+
+        return jsonify({
+            'success': False,
+            'message': 'No fue posible consultar las estadísticas.'
+        }), 503
+
+    finally:
+
+        if cursor is not None:
+            cursor.close()
+
+        if conn is not None:
+            conn.close()
+
+# ==========================================================
+# KOVA - CIERRE DE SESIÓN ADMINISTRATIVO
+# ==========================================================
+
+@app.route('/admin/logout', methods=['POST'])
+@administrador_requerido
+def admin_logout():
+
+    token = request.form.get('csrf_token', '')
+    token_sesion = session.get('admin_csrf', '')
+
+    if (
+        not token_sesion
+        or not compare_digest(token, token_sesion)
+    ):
+        return "Solicitud no autorizada", 403
+
+    session.clear()
+
+    return redirect('/login')
+
+# ==========================================================
+# KOVA - ADMINISTRACION DE USUARIOS
+# ==========================================================
+
+@app.route('/api/admin/usuarios', methods=['GET'])
+@administrador_requerido
+def admin_listar_usuarios():
+
+    conn = None
+    cursor = None
+
+    try:
+
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True)
+
+        cursor.execute("""
+            SELECT
+                id_usuario,
+                nombre_completo,
+                correo_electronico,
+                telefono,
+                tipo_usuario,
+                rol_sistema,
+                estado_cuenta,
+                fecha_registro
+            FROM usuarios
+            ORDER BY id_usuario DESC
+        """)
+
+        usuarios = cursor.fetchall()
+
+        for usuario in usuarios:
+
+            if usuario.get('fecha_registro'):
+                usuario['fecha_registro'] = (
+                    usuario['fecha_registro'].isoformat()
+                )
+
+        return jsonify({
+            'success': True,
+            'total': len(usuarios),
+            'usuarios': usuarios
+        }), 200
+
+    except Exception:
+
+        app.logger.exception(
+            'Error al consultar usuarios desde el administrador.'
+        )
+
+        return jsonify({
+            'success': False,
+            'message': 'No fue posible consultar los usuarios.'
+        }), 500
+
+    finally:
+
+        if cursor is not None:
+            cursor.close()
+
+        if conn is not None:
+            conn.close()
+
+
+
+# ============================================================
+# KOVA - CONFIGURACIÓN DE MÓDULOS ADMINISTRATIVOS
+# ============================================================
+
+ADMIN_MODULOS = {
+
+    # USUARIOS
+
+    'usuarios': (
+        'usuarios',
+        'id_usuario',
+        'nombre_completo correo_electronico telefono tipo_usuario estado_cuenta fecha_registro',
+        'nombre_completo telefono'
+    ),
+
+    # VENDEDORES
+
+    'vendedores': (
+        'usuarios',
+        'id_usuario',
+        'nombre_completo correo_electronico telefono tipo_usuario estado_cuenta',
+        'nombre_completo telefono'
+    ),
+
+    # PRESTADORES DE SERVICIOS
+
+    'prestadores': (
+        'usuarios',
+        'id_usuario',
+        'nombre_completo correo_electronico telefono tipo_usuario estado_cuenta',
+        'nombre_completo telefono'
+    ),
+
+    # MASCOTAS
+
+    'mascotas': (
+        'registro_mascota',
+        'id_mascota',
+        'id_usuario nombre_mascota raza sexo color peso_kg fecha_nacimiento estado_registro imagen',
+        'nombre_mascota raza color'
+    ),
+
+    # PRODUCTOS
+
+    'productos': (
+        'productos_vendedor',
+        'id_producto',
+        'id_vendedor nombre_producto descripcion precio cantidad fecha_registro estado_publicacion imagen_1',
+        'nombre_producto descripcion'
+    ),
+
+    # SERVICIOS
+
+    'servicios': (
+        'servicios',
+        'id_servicio',
+        'id_usuario tipo_servicio nombre_prestador descripcion precio dias_servicio estado_publicacion',
+        'tipo_servicio descripcion dias_servicio'
+    ),
+
+    # PEDIDOS
+
+    'pedidos': (
+        'pedidos',
+        'id_pedido',
+        'id_usuario total moneda estado_pago estado_pedido fecha_compra',
+        ''
+    ),
+
+    # SUSCRIPCIONES
+
+    'suscripciones': (
+        'suscripciones',
+        'id_suscripcion',
+        'id_usuario plan importe moneda estado_pago fecha_inicio fecha_vencimiento',
+        ''
+    ),
+
+    # ADMINISTRADORES
+
+    'administradores': (
+        'administradores',
+        'id_administrador',
+        'nombre_completo correo_electronico rol activo ultimo_acceso',
+        ''
+    ),
+
+    # SEGURIDAD Y ACTIVIDAD
+
+    'seguridad': (
+        'administradores',
+        'id_administrador',
+        'nombre_completo rol activo intentos_fallidos bloqueado_hasta ultimo_acceso',
+        ''
+    ),
+
+    # CONFIGURACIÓN
+
+    'configuracion': (
+        'kova_admin_config',
+        'clave',
+        'valor',
+        'valor'
+    ),
+
+    # GALERÍA DE EFECTOS
+
+    'galeria': (
+        'galeria_ia',
+        'id_galeria',
+        'id_mascota tipo_archivo titulo_efecto fecha_creacion',
+        ''
+    ),
+
+    # TRANSACCIONES PAYPAL
+
+    'paypal': (
+        'paypal_ordenes',
+        'id_orden',
+        'id_usuario paypal_order_id paypal_capture_id total moneda modo estado fecha_creacion',
+        ''
+    ),
+
+    # AUDITORÍA
+
+    'auditoria': (
+        'kova_admin_auditoria',
+        'id',
+        'id_administrador modulo registro fecha',
+        ''
+    )
+
+}
+
+@app.after_request
+def admin_no_cache(response):
+    if request.path.startswith('/api/admin/') or request.path == '/admin':
+        response.headers['Cache-Control'] = 'no-store'
+    return response
+
+@app.route('/api/admin/modulos/<modulo>', methods=['GET','PATCH'])
+@administrador_requerido
+def admin_modulos_integrales(modulo):
+    if modulo not in ADMIN_MODULOS:
+        return jsonify(success=False,message='Módulo desconocido'),404
+    if modulo in ('administradores','seguridad','configuracion','auditoria') and session.get('admin_rol') != 'superadministrador':
+        return jsonify(success=False,message='Permiso insuficiente'),403
+    tabla, pk, campos, editables = ADMIN_MODULOS[modulo]
+    columnas = [pk]+campos.split()
+    filtro = {'vendedores':'Vendedor de Productos','prestadores':'Prestador de servicios'}.get(modulo)
+    where = ' WHERE tipo_usuario = %s' if filtro else ''
+    params = [filtro] if filtro else []
+    conn = cursor = None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True)
+        if request.method == 'GET':
+            cursor.execute(f'SELECT {", ".join(columnas)} FROM {tabla}{where} ORDER BY {pk} DESC',params)
+            return jsonify(success=True, rows=cursor.fetchall(), columns=columnas, pk=pk, editable=editables.split())
+        token = request.headers.get('X-CSRF-Token','')
+        if not session.get('admin_csrf') or not compare_digest(token,session['admin_csrf']) or not origen_autorizado_kova():
+            return jsonify(success=False,message='Solicitud no autorizada'),403
+        data = request.get_json(silent=True)
+        if not isinstance(data,dict) or not isinstance(data.get('changes'),dict):
+            return jsonify(success=False,message='Datos inválidos'),400
+        changes = data['changes']
+        if not changes or not set(changes)<=set(editables.split()):
+            return jsonify(success=False,message='Campos no autorizados'),400
+        limits={'nombre_completo':150,'telefono':20,'nombre_mascota':100,'raza':100,'color':50,'nombre_producto':150,'descripcion':10000,'tipo_servicio':100,'dias_servicio':100,'valor':500,'estado_cuenta':20}
+        for key,value in changes.items():
+            if not isinstance(value,str) or len(value)>limits[key] or (key=='estado_cuenta' and value not in ('activo','suspendido')):
+                return jsonify(success=False,message='Valor inválido'),400
+        ident=data.get('id')
+        if pk!='clave' and (type(ident) is not int or ident<=0):
+            return jsonify(success=False,message='Identificador inválido'),400
+        if pk=='clave' and ident not in ('nombre_panel','aviso_administrativo'):
+            return jsonify(success=False,message='Ajuste inválido'),400
+        condition = f'{pk} = %s'+(' AND tipo_usuario = %s' if filtro else '')
+        cursor.execute(f'SELECT {pk} FROM {tabla} WHERE {condition} FOR UPDATE',[ident]+params)
+        if not cursor.fetchone():
+            return jsonify(success=False,message='Registro no encontrado'),404
+        cursor.execute(f'UPDATE {tabla} SET '+', '.join(k+' = %s' for k in changes)+f' WHERE {condition}',list(changes.values())+[ident]+params)
+        cursor.execute('INSERT INTO kova_admin_auditoria (id_administrador,modulo,registro) VALUES (%s,%s,%s)',(session['admin_id'],modulo,str(ident)))
+        conn.commit()
+        return jsonify(success=True)
+    except Exception:
+        if conn: conn.rollback()
+        app.logger.exception('Error en módulo administrativo')
+        return jsonify(success=False,message='No fue posible completar la operación'),500
+    finally:
+        if cursor: cursor.close()
+        if conn: conn.close()
+
+# ============================================================
+# KOVA - CONTROL DE ACCIONES ADMINISTRATIVAS
+# ============================================================
+
+ADMIN_CONTROL_ESTADOS = {
+
+    'usuarios': {
+        'tabla': 'usuarios',
+        'pk': 'id_usuario',
+        'estado': 'estado_cuenta',
+        'motivo': 'motivo_estado',
+        'admin': 'id_admin_estado',
+        'acciones': {
+            'suspender': 'suspendido',
+            'bloquear': 'bloqueado',
+            'reactivar': 'activo',
+            'eliminar': 'eliminado'
+        }
+    },
+
+    
+    'mascotas': {
+        'tabla': 'registro_mascota',
+        'pk': 'id_mascota',
+        'estado': 'estado_registro',
+        'motivo': 'motivo_baja',
+        'admin': 'id_admin_baja',
+        'acciones': {
+            'reactivar': 'activo',
+            'suspender': 'suspendido',
+            'bloquear': 'bloqueado',
+            'eliminar': 'eliminado'
+        }
+    },
+
+
+    'productos': {
+        'tabla': 'productos_vendedor',
+        'pk': 'id_producto',
+        'estado': 'estado_publicacion',
+        'motivo': 'motivo_baja',
+        'admin': 'id_admin_baja',
+        'acciones': {
+            'despublicar': 'despublicado',
+            'reactivar': 'activo',
+            'eliminar': 'eliminado'
+        }
+    },
+
+    'servicios': {
+        'tabla': 'servicios',
+        'pk': 'id_servicio',
+        'estado': 'estado_publicacion',
+        'motivo': 'motivo_baja',
+        'admin': 'id_admin_baja',
+        'acciones': {
+            'despublicar': 'despublicado',
+            'reactivar': 'activo',
+            'eliminar': 'eliminado'
+        }
+    }
+
+}
+
+
+# ============================================================
+# KOVA - EJECUTAR ACCIONES ADMINISTRATIVAS
+# ============================================================
+
+@app.route(
+    '/api/admin/acciones/<modulo>/<int:id_registro>',
+    methods=['POST']
+)
+@administrador_requerido
+def admin_ejecutar_accion(modulo, id_registro):
+
+    # Validar protección CSRF.
+
+    token = request.headers.get('X-CSRF-Token', '')
+    token_sesion = session.get('admin_csrf', '')
+
+    if (
+        not token_sesion
+        or not compare_digest(token, token_sesion)
+        or not origen_autorizado_kova()
+    ):
+        return jsonify({
+            'success': False,
+            'message': 'Solicitud no autorizada.'
+        }), 403
+
+    # Validar identificador.
+
+    if id_registro <= 0:
+        return jsonify({
+            'success': False,
+            'message': 'Identificador no válido.'
+        }), 400
+
+    # Identificar vendedores y prestadores.
+
+    tipo_requerido = {
+        'vendedores': 'Vendedor de Productos',
+        'prestadores': 'Prestador de servicios'
+    }.get(modulo)
+
+    modulo_original = modulo
+
+    if modulo in ('vendedores', 'prestadores'):
+        modulo = 'usuarios'
+
+    configuracion = ADMIN_CONTROL_ESTADOS.get(modulo)
+
+    if not configuracion:
+        return jsonify({
+            'success': False,
+            'message': 'Módulo no autorizado.'
+        }), 404
+
+    datos = request.get_json(silent=True)
+
+    if not isinstance(datos, dict):
+        return jsonify({
+            'success': False,
+            'message': 'Datos no válidos.'
+        }), 400
+
+    accion = datos.get('accion', '')
+    motivo = datos.get('motivo', '')
+
+    if (
+        not isinstance(accion, str)
+        or not isinstance(motivo, str)
+    ):
+        return jsonify({
+            'success': False,
+            'message': 'Datos no válidos.'
+        }), 400
+
+    accion = accion.strip().lower()
+    motivo = motivo.strip()
+
+    nuevo_estado = configuracion['acciones'].get(accion)
+
+    if not nuevo_estado:
+        return jsonify({
+            'success': False,
+            'message': 'Acción no permitida.'
+        }), 400
+
+    # Todas las acciones deben estar justificadas.
+
+    if len(motivo) < 5 or len(motivo) > 500:
+        return jsonify({
+            'success': False,
+            'message': (
+                'Escribe un motivo de entre '
+                '5 y 500 caracteres.'
+            )
+        }), 400
+
+    tabla = configuracion['tabla']
+    pk = configuracion['pk']
+    campo_estado = configuracion['estado']
+    campo_motivo = configuracion['motivo']
+    campo_admin = configuracion['admin']
+
+    id_admin = session['admin_id']
+
+    conn = None
+    cursor = None
+
+    try:
+
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True)
+
+        conn.start_transaction()
+
+        condicion = f'{pk} = %s'
+        parametros = [id_registro]
+
+        if tipo_requerido:
+            condicion += ' AND tipo_usuario = %s'
+            parametros.append(tipo_requerido)
+
+        # Bloquear temporalmente el registro
+        # durante la transacción.
+
+        cursor.execute(
+            f"""
+            SELECT {pk}, {campo_estado}
+            FROM {tabla}
+            WHERE {condicion}
+            FOR UPDATE
+            """,
+            parametros
+        )
+
+        registro = cursor.fetchone()
+
+        if not registro:
+
+            conn.rollback()
+
+            return jsonify({
+                'success': False,
+                'message': 'Registro no encontrado.'
+            }), 404
+
+        estado_anterior = registro[campo_estado]
+
+        if estado_anterior == nuevo_estado:
+
+            conn.rollback()
+
+            return jsonify({
+                'success': False,
+                'message': (
+                    'El registro ya tiene ese estado.'
+                )
+            }), 409
+
+        # Una baja lógica solamente podrá
+        # revertirse mediante un superadministrador.
+
+        if (
+            estado_anterior == 'eliminado'
+            and (
+                accion != 'reactivar'
+                or session.get('admin_rol')
+                != 'superadministrador'
+            )
+        ):
+
+            conn.rollback()
+
+            return jsonify({
+                'success': False,
+                'message': (
+                    'El registro fue eliminado. '
+                    'Solo un superadministrador '
+                    'puede restaurarlo.'
+                )
+            }), 403
+
+        campos = [
+            f'{campo_estado} = %s',
+            f'{campo_motivo} = %s',
+            f'{campo_admin} = %s'
+        ]
+
+        valores = [
+            nuevo_estado,
+            motivo,
+            id_admin
+        ]
+
+        if modulo == 'usuarios':
+            campos.append(
+                'fecha_cambio_estado = NOW()'
+            )
+
+        if nuevo_estado == 'eliminado':
+
+            campos.append(
+                'fecha_eliminacion = NOW()'
+            )
+
+        elif nuevo_estado == 'activo':
+
+            campos.append(
+                'fecha_eliminacion = NULL'
+            )
+
+        # Actualizar el registro.
+
+        cursor.execute(
+            f"""
+            UPDATE {tabla}
+            SET {', '.join(campos)}
+            WHERE {condicion}
+            """,
+            valores + parametros
+        )
+
+        # Registrar el historial administrativo.
+
+        cursor.execute("""
+            INSERT INTO kova_admin_acciones (
+                id_administrador,
+                modulo,
+                id_registro,
+                accion,
+                estado_anterior,
+                estado_nuevo,
+                motivo
+            )
+            VALUES (
+                %s, %s, %s, %s, %s, %s, %s
+            )
+        """, (
+            id_admin,
+            modulo,
+            id_registro,
+            accion,
+            estado_anterior,
+            nuevo_estado,
+            motivo
+        ))
+
+        # Registrar la auditoría general.
+
+        cursor.execute("""
+            INSERT INTO kova_admin_auditoria (
+                id_administrador,
+                modulo,
+                registro
+            )
+            VALUES (%s, %s, %s)
+        """, (
+            id_admin,
+            modulo_original,
+            str(id_registro)
+        ))
+
+        conn.commit()
+
+        mensajes = {
+            'suspender': 'Cuenta suspendida correctamente.',
+            'bloquear': 'Cuenta bloqueada correctamente.',
+            'reactivar': 'Registro reactivado correctamente.',
+            'despublicar': 'Publicación retirada correctamente.',
+            'eliminar': 'Registro dado de baja correctamente.'
+        }
+
+        return jsonify({
+            'success': True,
+            'message': mensajes[accion],
+            'id_registro': id_registro,
+            'estado_anterior': estado_anterior,
+            'estado_nuevo': nuevo_estado
+        }), 200
+
+    except Exception:
+
+        if conn:
+            conn.rollback()
+
+        app.logger.exception(
+            'Error al ejecutar acción administrativa.'
+        )
+
+        return jsonify({
+            'success': False,
+            'message': (
+                'No fue posible completar '
+                'la acción administrativa.'
+            )
+        }), 500
+
+    finally:
+
+        if cursor is not None:
+            cursor.close()
+
+        if conn is not None:
+            conn.close()
+
+
+# ============================================================
+# KOVA - HISTORIAL DE ACCIONES ADMINISTRATIVAS
+# ============================================================
+
+@app.route(
+    '/api/admin/historial-acciones',
+    methods=['GET']
+)
+@administrador_requerido
+def admin_historial_acciones():
+
+    if session.get('admin_rol') != 'superadministrador':
+
+        return jsonify({
+            'success': False,
+            'message': 'Permisos insuficientes.'
+        }), 403
+
+    conn = None
+    cursor = None
+
+    try:
+
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True)
+
+        cursor.execute("""
+            SELECT
+                a.id_accion,
+                a.id_administrador,
+                ad.nombre_completo AS administrador,
+                a.modulo,
+                a.id_registro,
+                a.accion,
+                a.estado_anterior,
+                a.estado_nuevo,
+                a.motivo,
+                a.fecha_accion
+            FROM kova_admin_acciones AS a
+
+            LEFT JOIN administradores AS ad
+                ON a.id_administrador =
+                   ad.id_administrador
+
+            ORDER BY a.id_accion DESC
+            LIMIT 500
+        """)
+
+        acciones = cursor.fetchall()
+
+        for accion in acciones:
+
+            if accion.get('fecha_accion'):
+
+                accion['fecha_accion'] = (
+                    accion['fecha_accion'].isoformat()
+                )
+
+        return jsonify({
+            'success': True,
+            'total': len(acciones),
+            'acciones': acciones
+        }), 200
+
+    except Exception:
+
+        app.logger.exception(
+            'Error al consultar historial administrativo.'
+        )
+
+        return jsonify({
+            'success': False,
+            'message': (
+                'No fue posible consultar el historial.'
+            )
+        }), 500
+
+    finally:
+
+        if cursor is not None:
+            cursor.close()
+
+        if conn is not None:
+            conn.close()
+
+
+# ============================================================
+# KOVA - CONSULTAR ESTADO ACTUAL DE LA CUENTA
+# ============================================================
+
+@app.route('/api/cuenta/estado', methods=['GET'])
+def consultar_estado_cuenta():
+
+    id_usuario = session.get('id_usuario')
+
+    if not id_usuario:
+
+        return jsonify({
+            'success': False,
+            'codigo': 'SESION_REQUERIDA',
+            'message': 'Debes iniciar sesión.'
+        }), 401
+
+    conn = None
+    cursor = None
+
+    try:
+
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True)
+
+        cursor.execute("""
+            SELECT
+                id_usuario,
+                tipo_usuario,
+                estado_cuenta,
+                motivo_estado,
+                fecha_cambio_estado
+            FROM usuarios
+            WHERE id_usuario = %s
+        """, (id_usuario,))
+
+        usuario = cursor.fetchone()
+
+        if not usuario:
+
+            session.clear()
+
+            return jsonify({
+                'success': False,
+                'codigo': 'CUENTA_NO_DISPONIBLE',
+                'message': 'La cuenta no está disponible.'
+            }), 403
+
+        estado = str(
+            usuario.get('estado_cuenta') or ''
+        ).strip().lower()
+
+        if estado not in ('activo', 'suspendido'):
+
+            session.clear()
+
+            return jsonify({
+                'success': False,
+                'codigo': 'ACCESO_RESTRINGIDO',
+                'estado_cuenta': estado,
+                'message': (
+                    'El acceso a tu cuenta ha sido '
+                    'restringido por KOVA.'
+                )
+            }), 403
+
+        session['estado_cuenta'] = estado
+
+        mensajes = {
+
+            'activo': (
+                'Tu cuenta está activa.'
+            ),
+
+            'suspendido': (
+                'Tu cuenta ha sido suspendida. '
+                'No podrás realizar operaciones '
+                'hasta que sea reactivada.'
+            )
+
+        }
+
+        fecha = usuario.get('fecha_cambio_estado')
+
+        respuesta = jsonify({
+            'success': True,
+            'estado_cuenta': estado,
+            'tipo_usuario': usuario['tipo_usuario'],
+            'motivo': (
+                usuario.get('motivo_estado')
+                if estado == 'suspendido'
+                else None
+            ),
+            'fecha_cambio_estado': (
+                fecha.isoformat() if fecha else None
+            ),
+            'operaciones_permitidas': estado == 'activo',
+            'message': mensajes[estado]
+        })
+
+        respuesta.headers['Cache-Control'] = 'no-store'
+
+        return respuesta, 200
+
+    except Exception:
+
+        app.logger.exception(
+            'Error al consultar estado de cuenta.'
+        )
+
+        return jsonify({
+            'success': False,
+            'message': (
+                'No fue posible verificar '
+                'el estado de tu cuenta.'
+            )
+        }), 503
+
+    finally:
+
+        if cursor is not None:
+            cursor.close()
+
+        if conn is not None:
+            conn.close()
+
+# ============================================================
+# KOVA - PROTECCION GLOBAL DE CUENTAS
+# ============================================================
+
+# Rutas que pueden utilizarse sin una sesión de usuario.
+# El webhook de PayPal conserva su propia validación.
+
+KOVA_API_PUBLICAS = {
+    '/api/login',
+    '/api/register',
+    '/api/google_login',
+    '/api/request-reset-code',
+    '/api/verify-reset-code',
+    '/api/productos',
+    '/api/catalogo_servicios',
+    '/api/paypal/webhook'
+}
+
+
+# ============================================================
+# KOVA - VALIDAR ESTADO ANTES DE CADA SOLICITUD
+# ============================================================
+
+@app.before_request
+def kova_proteger_cuentas():
+
+    ruta = request.path
+    metodo = request.method
+
+    # Permitir solicitudes de verificación CORS.
+
+    if metodo == 'OPTIONS':
+        return None
+
+    # No interferir con imágenes, CSS y JavaScript.
+
+    if ruta.startswith('/static/'):
+        return None
+
+    # Los administradores tienen su propio sistema
+    # de autenticación y permisos.
+
+    if (
+        ruta == '/admin'
+        or ruta.startswith('/admin/')
+        or ruta.startswith('/api/admin/')
+    ):
+        return None
+
+    # No interferir con autenticación pública
+    # ni notificaciones verificadas de PayPal.
+
+    if ruta in KOVA_API_PUBLICAS:
+        return None
+
+    # Permitir consultar el estado y cerrar sesión.
+
+    if ruta in (
+        '/api/cuenta/estado',
+        '/api/logout'
+    ):
+        return None
+
+    id_usuario = session.get('id_usuario')
+
+    es_api = (
+        ruta.startswith('/api/')
+        or ruta == '/actualizar_historial'
+        or ruta.startswith('/obtener_historial/')
+    )
+
+    paginas_protegidas = {
+        '/usuarios',
+        '/vendedor',
+        '/prestador',
+        '/perfil',
+        '/galeria',
+        '/mapa'
+    }
+
+    # Impedir operaciones privadas sin autenticación.
+
+    if not id_usuario:
+
+        if es_api:
+
+            return jsonify({
+                'success': False,
+                'status': 'error',
+                'codigo': 'SESION_REQUERIDA',
+                'message': 'Debes iniciar sesión.'
+            }), 401
+
+        if ruta in paginas_protegidas:
+            return redirect('/login')
+
+        return None
+
+    conn = None
+    cursor = None
+
+    try:
+
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True)
+
+        cursor.execute("""
+            SELECT
+                id_usuario,
+                estado_cuenta,
+                motivo_estado
+            FROM usuarios
+            WHERE id_usuario = %s
+        """, (id_usuario,))
+
+        usuario = cursor.fetchone()
+
+        estado = (
+            str(
+                usuario.get('estado_cuenta') or ''
+            ).strip().lower()
+            if usuario
+            else 'no_disponible'
+        )
+
+        # ============================================
+        # CUENTAS BLOQUEADAS O ELIMINADAS
+        # ============================================
+
+        if estado not in ('activo', 'suspendido'):
+
+            session.clear()
+
+            mensaje = (
+                'El acceso a tu cuenta ha sido '
+                'restringido por la administración '
+                'de KOVA. Comunícate con soporte.'
+            )
+
+            if es_api:
+
+                return jsonify({
+                    'success': False,
+                    'status': 'error',
+                    'codigo': 'ACCESO_RESTRINGIDO',
+                    'estado_cuenta': estado,
+                    'message': mensaje
+                }), 403
+
+            return redirect(
+                '/login?estado=acceso_restringido'
+            )
+
+        # Actualizar el estado de la sesión.
+
+        session['estado_cuenta'] = estado
+
+        # ============================================
+        # CUENTAS SUSPENDIDAS
+        # ============================================
+
+        if estado == 'suspendido':
+
+            # Permitir únicamente solicitudes
+            # de consulta en esta primera validación.
+
+            if metodo not in ('GET', 'HEAD'):
+
+                return jsonify({
+                    'success': False,
+                    'status': 'error',
+                    'codigo': 'CUENTA_SUSPENDIDA',
+                    'estado_cuenta': 'suspendido',
+                    'motivo': usuario.get('motivo_estado'),
+                    'message': (
+                        'Tu cuenta está suspendida. '
+                        'No puedes realizar operaciones '
+                        'hasta que sea reactivada.'
+                    )
+                }), 403
+
+        return None
+
+    except Exception:
+
+        app.logger.exception(
+            'Error al validar el estado de cuenta.'
+        )
+
+        return jsonify({
+            'success': False,
+            'status': 'error',
+            'codigo': 'VALIDACION_NO_DISPONIBLE',
+            'message': (
+                'No fue posible verificar el estado '
+                'de tu cuenta. Intenta nuevamente.'
+            )
+        }), 503
+
+    finally:
+
+        if cursor is not None:
+            cursor.close()
+
+        if conn is not None:
+            conn.close()
+
+
+# ============================================================
+# KOVA - PROTECCION GLOBAL DE MASCOTAS
+# ============================================================
+
+@app.before_request
+def kova_proteger_mascotas():
+
+    if request.method == 'OPTIONS':
+        return None
+
+    endpoint = request.endpoint
+
+    rutas_mascotas = {
+        'editar_mascota',
+        'eliminar_mascota_perfil',
+        'subir_y_procesar_ia',
+        'obtener_galeria_mascota',
+        'actualizar_foto_perfil_ia',
+        'actualizar_historial',
+        'obtener_historial'
+    }
+
+    rutas_usuario = {
+        'listar_mascotas',
+        'registrar_mascota'
+    }
+
+    if endpoint not in rutas_mascotas | rutas_usuario:
+        return None
+
+    id_usuario = session.get('id_usuario')
+
+    if not id_usuario:
+        return jsonify({
+            'success': False,
+            'status': 'error',
+            'codigo': 'SESION_REQUERIDA',
+            'message': 'Debes iniciar sesión.'
+        }), 401
+
+    es_consulta = request.method in ('GET', 'HEAD')
+
+    if not es_consulta and not origen_autorizado_kova():
+        return jsonify({
+            'success': False,
+            'status': 'error',
+            'message': 'Origen no autorizado.'
+        }), 403
+
+    argumentos = request.view_args or {}
+
+    datos = (
+        request.get_json(silent=True)
+        if request.is_json
+        else request.form
+    )
+
+    datos = datos or {}
+
+    if not hasattr(datos, 'get'):
+        return jsonify({
+            'success': False,
+            'status': 'error',
+            'message': 'Datos no válidos.'
+        }), 400
+
+    # ========================================================
+    # VALIDAR PROPIETARIO EN CONSULTA Y REGISTRO
+    # ========================================================
+
+    if endpoint in rutas_usuario:
+
+        usuario_solicitado = (
+            argumentos.get('id_usuario')
+            if endpoint == 'listar_mascotas'
+            else datos.get('usuario_id')
+        )
+
+        if str(usuario_solicitado) != str(id_usuario):
+            return jsonify({
+                'success': False,
+                'status': 'error',
+                'codigo': 'PROPIETARIO_NO_AUTORIZADO',
+                'message': (
+                    'No tienes permiso para realizar '
+                    'operaciones sobre otra cuenta.'
+                )
+            }), 403
+
+        return None
+
+    # ========================================================
+    # IDENTIFICAR MASCOTA
+    # ========================================================
+
+    id_mascota = argumentos.get('id_mascota')
+
+    if id_mascota is None:
+        id_mascota = datos.get('id_mascota')
+
+    try:
+        id_mascota = int(str(id_mascota))
+
+        if id_mascota <= 0:
+            raise ValueError()
+
+    except (ValueError, TypeError):
+
+        return jsonify({
+            'success': False,
+            'status': 'error',
+            'message': 'Identificador de mascota no válido.'
+        }), 400
+
+    conexion = None
+    cursor = None
+
+    try:
+
+        conexion = get_db_connection()
+        cursor = conexion.cursor(dictionary=True)
+
+        cursor.execute("""
+            SELECT
+                id_mascota,
+                id_usuario,
+                nombre_mascota,
+                estado_registro
+            FROM registro_mascota
+            WHERE id_mascota = %s
+              AND id_usuario = %s
+        """, (
+            id_mascota,
+            id_usuario
+        ))
+
+        mascota = cursor.fetchone()
+
+        if not mascota:
+            return jsonify({
+                'success': False,
+                'status': 'error',
+                'codigo': 'MASCOTA_NO_DISPONIBLE',
+                'message': 'Mascota no disponible.'
+            }), 404
+
+        estado = str(
+            mascota.get('estado_registro') or ''
+        ).strip().lower()
+
+        # ====================================================
+        # MASCOTAS BLOQUEADAS O ELIMINADAS
+        # ====================================================
+
+        if estado not in ('activo', 'suspendido'):
+
+            return jsonify({
+                'success': False,
+                'status': 'error',
+                'codigo': 'MASCOTA_RESTRINGIDA',
+                'estado_registro': estado,
+                'message': (
+                    'Esta mascota tiene una restricción '
+                    'administrativa. Contacta con el '
+                    'equipo de soporte de KOVA.'
+                )
+            }), 403
+
+        # ====================================================
+        # MASCOTAS SUSPENDIDAS
+        # ====================================================
+
+        if estado == 'suspendido' and not es_consulta:
+
+            return jsonify({
+                'success': False,
+                'status': 'error',
+                'codigo': 'MASCOTA_RESTRINGIDA',
+                'estado_registro': estado,
+                'message': (
+                    'Esta mascota se encuentra suspendida '
+                    'temporalmente. Puedes consultar su '
+                    'información, pero no modificarla '
+                    'ni eliminarla.'
+                )
+            }), 403
+
+        # ====================================================
+        # VALIDAR IMAGEN DE GALERIA
+        # ====================================================
+
+        if endpoint == 'actualizar_foto_perfil_ia':
+
+            nombre_archivo = datos.get('nombre_archivo')
+
+            cursor.execute("""
+                SELECT id_galeria
+                FROM galeria_ia
+                WHERE id_mascota = %s
+                  AND nombre_archivo = %s
+                LIMIT 1
+            """, (
+                id_mascota,
+                nombre_archivo
+            ))
+
+            if not cursor.fetchone():
+
+                return jsonify({
+                    'success': False,
+                    'status': 'error',
+                    'message': (
+                        'La imagen no pertenece '
+                        'a esta mascota.'
+                    )
+                }), 403
+
+        return None
+
+    except Exception:
+
+        app.logger.exception(
+            'Error al validar permisos de mascota.'
+        )
+
+        return jsonify({
+            'success': False,
+            'status': 'error',
+            'codigo': 'VALIDACION_NO_DISPONIBLE',
+            'message': (
+                'No fue posible verificar los permisos '
+                'de esta mascota.'
+            )
+        }), 503
+
+    finally:
+
+        if cursor is not None:
+            cursor.close()
+
+        if conexion is not None:
+            conexion.close()
+
+# ============================================================
+# KOVA - SEGURIDAD DE ALERTAS DE GEOCERCAS
+# ============================================================
+
+@app.route('/api/enviar_alerta_geocerca', methods=['POST'])
+def enviar_alerta_geocerca():
+
+    # Validar sesión del usuario
+    id_usuario = session.get('id_usuario')
+
+    if not id_usuario:
+        return jsonify({
+            'success': False,
+            'codigo': 'SESION_REQUERIDA',
+            'message': 'Debes iniciar sesión.'
+        }), 401
+
+    # Validar origen de la solicitud
+    if not origen_autorizado_kova():
+        return jsonify({
+            'success': False,
+            'codigo': 'ORIGEN_NO_AUTORIZADO',
+            'message': 'Solicitud no autorizada.'
+        }), 403
+
+    # Obtener información de la solicitud
+    datos = request.get_json(silent=True)
+
+    if not isinstance(datos, dict):
+        return jsonify({
+            'success': False,
+            'message': 'Solicitud inválida.'
+        }), 400
+
+    id_mascota = datos.get('id_mascota')
+
+    if type(id_mascota) is not int or id_mascota <= 0:
+        return jsonify({
+            'success': False,
+            'message': 'Identificador de mascota inválido.'
+        }), 400
+
+    conexion = None
+    cursor = None
+
+    try:
+
+        conexion = get_db_connection()
+        cursor = conexion.cursor(dictionary=True)
+
+        # ====================================================
+        # VALIDAR ESTADO DE LA CUENTA
+        # ====================================================
+
+        cursor.execute("""
+            SELECT id_usuario, estado_cuenta
+            FROM usuarios
+            WHERE id_usuario = %s
+            LIMIT 1
+        """, (id_usuario,))
+
+        usuario = cursor.fetchone()
+
+        if not usuario or usuario['estado_cuenta'] != 'activo':
+
+            return jsonify({
+                'success': False,
+                'codigo': 'CUENTA_RESTRINGIDA',
+                'message': (
+                    'Tu cuenta tiene una restricción '
+                    'administrativa. Contacta con el '
+                    'equipo de soporte de KOVA.'
+                )
+            }), 403
+
+        # ====================================================
+        # VALIDAR PROPIEDAD DE LA MASCOTA
+        # ====================================================
+
+        cursor.execute("""
+            SELECT
+                id_mascota,
+                id_usuario,
+                nombre_mascota,
+                estado_registro
+            FROM registro_mascota
+            WHERE id_mascota = %s
+              AND id_usuario = %s
+            LIMIT 1
+        """, (id_mascota, id_usuario))
+
+        mascota = cursor.fetchone()
+
+        if not mascota:
+
+            return jsonify({
+                'success': False,
+                'codigo': 'MASCOTA_NO_DISPONIBLE',
+                'message': 'Mascota no encontrada.'
+            }), 404
+
+        # ====================================================
+        # VALIDAR ESTADO ADMINISTRATIVO
+        # ====================================================
+
+        if mascota['estado_registro'] != 'activo':
+
+            return jsonify({
+                'success': False,
+                'codigo': 'MASCOTA_RESTRINGIDA',
+                'message': (
+                    'Esta mascota tiene una restricción '
+                    'administrativa. No es posible '
+                    'generar alertas manuales.'
+                )
+            }), 403
+
+        # ====================================================
+        # AUTORIZAR SIMULACION DE GEOCERCA
+        # ====================================================
+
+        return jsonify({
+            'success': True,
+            'status': 'success',
+            'simulacion': True,
+            'id_mascota': mascota['id_mascota'],
+            'nombre_mascota': mascota['nombre_mascota'],
+            'message': (
+                'Simulación de geocerca autorizada '
+                'correctamente.'
+            )
+        }), 200
+
+    except Exception:
+
+        app.logger.exception(
+            'Error al validar alerta de geocerca.'
+        )
+
+        return jsonify({
+            'success': False,
+            'codigo': 'VALIDACION_NO_DISPONIBLE',
+            'message': (
+                'No fue posible verificar los permisos '
+                'de la mascota.'
+            )
+        }), 503
+
+    finally:
+
+        if cursor is not None:
+            cursor.close()
+
+        if conexion is not None:
+            conexion.close()
 
 
 if __name__ == '__main__':
