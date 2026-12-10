@@ -10,6 +10,7 @@ import shutil
 import io
 import secrets
 import hmac
+from kova_assistant import obtener_respuesta
 
 from flask import (
     Flask,
@@ -6981,6 +6982,7 @@ def consultar_estado_cuenta():
 # El webhook de PayPal conserva su propia validación.
 
 KOVA_API_PUBLICAS = {
+    '/api/assistant/chat',
     '/api/login',
     '/api/register',
     '/api/google_login',
@@ -7580,6 +7582,52 @@ def enviar_alerta_geocerca():
         if conexion is not None:
             conexion.close()
 
+
+
+# ============================================================
+# KOVA ASSISTANT - CHATBOT
+# ============================================================
+
+@app.route('/api/assistant/chat', methods=['POST'])
+def kova_assistant_chat():
+
+    datos = request.get_json(silent=True)
+
+    if not isinstance(datos, dict):
+        return jsonify({
+            'success': False,
+            'respuesta': 'Solicitud no válida.'
+        }), 400
+
+    mensaje = datos.get('mensaje', '')
+
+    try:
+
+        resultado = obtener_respuesta(mensaje)
+
+        if not resultado.get('success'):
+            return jsonify(resultado), 400
+
+        return jsonify(resultado), 200
+
+    except Exception:
+
+        app.logger.exception(
+            'Error en KOVA Assistant.'
+        )
+
+        return jsonify({
+            'success': False,
+            'respuesta': (
+                'KOVA Assistant no está disponible '
+                'temporalmente. Inténtalo más tarde.'
+            )
+        }), 500
+
+
+# ============================================================
+# INICIO DE LA APLICACION
+# ============================================================
 
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=5000, debug=False)

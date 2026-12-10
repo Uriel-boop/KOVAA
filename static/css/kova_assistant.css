@@ -1,0 +1,415 @@
+
+/* =========================================================
+   KOVA ASSISTANT - IDENTIDAD VISUAL
+   ========================================================= */
+
+#kova-assistant {
+    --ka-primary: #008BA3;
+    --ka-primary-hover: #006F82;
+    --ka-text: #0E2A47;
+    --ka-pink: #F25487;
+    --ka-soft-pink: #FDECF0;
+    --ka-background: #EBF7FA;
+    --ka-white: #FFFFFF;
+    --ka-border: #CBD5E1;
+    --ka-body-text: #4A5568;
+
+    position: fixed;
+    right: 24px;
+    bottom: 24px;
+    z-index: 9999;
+    font-family: Arial, sans-serif;
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--ka-text);
+}
+
+#kova-assistant * {
+    box-sizing: border-box;
+}
+
+#kova-assistant button {
+    font-family: inherit;
+    cursor: pointer;
+}
+
+#kova-assistant [hidden] {
+    display: none !important;
+}
+
+/* =========================================================
+   BOTON FLOTANTE
+   ========================================================= */
+
+#ka-toggle {
+    width: 58px;
+    height: 58px;
+    border: none;
+    border-radius: 50%;
+    background: var(--ka-primary);
+    color: white;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 5px 20px rgba(0, 139, 163, 0.30);
+    transition: background 0.2s ease;
+    margin-left: auto;
+    padding: 0;
+}
+
+#ka-toggle:hover {
+    background: var(--ka-primary-hover);
+}
+
+#ka-toggle svg {
+    width: 28px;
+    height: 28px;
+}
+
+/* =========================================================
+   VENTANA DEL CHAT
+   ========================================================= */
+
+#ka-window {
+    position: absolute;
+    right: 0;
+    bottom: 74px;
+    width: 370px;
+    height: 530px;
+    max-height: calc(100dvh - 125px);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--ka-white);
+    border: 1px solid var(--ka-border);
+    border-radius: 18px;
+    box-shadow: 0 12px 40px rgba(14, 42, 71, 0.20);
+}
+
+/* =========================================================
+   ENCABEZADO
+   ========================================================= */
+
+.ka-header {
+    background: var(--ka-primary);
+    color: white;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 16px;
+    flex-shrink: 0;
+}
+
+.ka-avatar {
+    width: 42px;
+    height: 42px;
+    background: white;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 23px;
+    flex-shrink: 0;
+}
+
+.ka-header-info {
+    flex: 1;
+}
+
+.ka-header-info h3 {
+    color: white;
+    font-size: 16px;
+    margin: 0;
+    font-weight: 700;
+}
+
+.ka-header-info p {
+    color: white;
+    font-size: 12px;
+    margin: 3px 0 0;
+}
+
+.ka-status {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #86EFAC;
+    margin-right: 5px;
+}
+
+#ka-close {
+    background: transparent;
+    border: none;
+    color: white;
+    font-size: 27px;
+    padding: 0 5px;
+}
+
+/* =========================================================
+   AREA DE CONVERSACION
+   ========================================================= */
+
+#ka-messages {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 16px;
+    background: #F8FBFC;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    scroll-behavior: smooth;
+}
+
+.ka-message {
+    max-width: 90%;
+    padding: 12px 14px;
+    border-radius: 14px;
+    font-size: 14px;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.ka-message-bot {
+    align-self: flex-start;
+    background: var(--ka-background);
+    color: var(--ka-text);
+    border-bottom-left-radius: 4px;
+}
+
+.ka-message-user {
+    align-self: flex-end;
+    background: var(--ka-soft-pink);
+    color: var(--ka-text);
+    border-bottom-right-radius: 4px;
+}
+
+.ka-message-time {
+    display: block;
+    font-size: 10px;
+    color: var(--ka-body-text);
+    margin-top: 6px;
+    text-align: right;
+}
+
+/* =========================================================
+   PREGUNTAS FRECUENTES
+   ========================================================= */
+
+#ka-questions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.ka-questions-title {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ka-body-text);
+    margin: 0;
+}
+
+.ka-question {
+    width: 100%;
+    background: white;
+    border: 1px solid var(--ka-primary);
+    color: var(--ka-primary);
+    padding: 10px 12px;
+    border-radius: 10px;
+    font-size: 13px;
+    text-align: left;
+    transition: background 0.2s;
+}
+
+.ka-question:hover {
+    background: var(--ka-background);
+}
+
+/* =========================================================
+   ENLACES DE LAS RESPUESTAS
+   ========================================================= */
+
+.ka-action-link {
+    display: block;
+    background: var(--ka-primary);
+    color: white !important;
+    text-align: center;
+    text-decoration: none;
+    border-radius: 8px;
+    padding: 9px 12px;
+    margin-top: 10px;
+    font-size: 13px;
+}
+
+.ka-action-link:hover {
+    background: var(--ka-primary-hover);
+}
+
+/* =========================================================
+   INDICADOR DE RESPUESTA
+   ========================================================= */
+
+#ka-typing {
+    align-self: flex-start;
+    color: var(--ka-body-text);
+    font-size: 12px;
+    padding: 8px 12px;
+    border-radius: 12px;
+    background: var(--ka-background);
+}
+
+/* =========================================================
+   FORMULARIO DE MENSAJES
+   ========================================================= */
+
+.ka-footer {
+    background: white;
+    border-top: 1px solid var(--ka-border);
+    padding: 12px;
+    flex-shrink: 0;
+}
+
+#ka-form {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+}
+
+#ka-input {
+    flex: 1;
+    min-width: 0;
+    width: 100%;
+    padding: 11px 12px;
+    border: 1px solid var(--ka-border);
+    border-radius: 12px;
+    background: white;
+    color: var(--ka-text);
+    outline: none;
+    font-family: inherit;
+    font-size: 14px;
+    margin: 0;
+}
+
+#ka-input:focus {
+    border-color: var(--ka-primary);
+    box-shadow: 0 0 0 2px rgba(0, 139, 163, 0.10);
+}
+
+#ka-send {
+    width: 42px;
+    height: 42px;
+    border: none;
+    border-radius: 50%;
+    background: var(--ka-primary);
+    color: white;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    padding: 0;
+}
+
+#ka-send:hover {
+    background: var(--ka-primary-hover);
+}
+
+#ka-send:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+#ka-send svg {
+    width: 20px;
+    height: 20px;
+}
+
+.ka-footer-text {
+    text-align: center;
+    font-size: 10px;
+    color: var(--ka-body-text);
+    margin: 8px 0 0;
+}
+
+#kova-assistant button:focus-visible,
+#kova-assistant a:focus-visible {
+    outline: 2px solid var(--ka-pink);
+    outline-offset: 3px;
+}
+
+/* =========================================================
+   ADAPTACION A CELULARES
+   ========================================================= */
+
+@media (max-width: 600px) {
+
+    #kova-assistant {
+        right: 14px;
+        bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+    }
+
+    #ka-toggle {
+        width: 52px;
+        height: 52px;
+    }
+
+    #ka-window {
+        width: calc(100vw - 28px);
+        max-width: 400px;
+        height: 520px;
+        max-height: calc(100dvh - 115px);
+        bottom: 65px;
+        border-radius: 16px;
+    }
+
+    #ka-input {
+        font-size: 16px;
+    }
+
+    .ka-message {
+        font-size: 13px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+    #kova-assistant * {
+        transition: none;
+        scroll-behavior: auto;
+    }
+}
+
+
+
+/* ==========================================================
+   KOVA ASSISTANT - LOGOTIPO DEL ASISTENTE
+   ========================================================== */
+
+.kova-assistant-logo {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    max-width: 100%;
+    object-fit: contain;
+    object-position: center;
+    border-radius: 50%;
+    padding: 2px;
+    box-sizing: border-box;
+    display: block;
+    background-color: #FFFFFF;
+}
+
+/* Adaptación para dispositivos móviles */
+
+@media screen and (max-width: 480px) {
+
+    .kova-assistant-logo {
+        width: 38px;
+        height: 38px;
+        min-width: 38px;
+    }
+
+}
