@@ -11,6 +11,8 @@ import io
 import secrets
 import hmac
 from kova_assistant import obtener_respuesta
+from kova_pdf import generar_expediente_pdf
+from flask import send_file
 
 from flask import (
     Flask,
@@ -3705,6 +3707,164 @@ def actualizar_historial():
         return jsonify({"status": "error", "message": str(e)}), 500
 
 
+# ============================================================
+# KOVA - GENERACIÓN DEL PDF DEL EXPEDIENTE 360°
+# ============================================================
+
+@app.route(
+    '/api/expediente/pdf/<int:id_mascota>',
+    methods=['GET']
+)
+def descargar_expediente_pdf(id_mascota):
+
+    id_usuario = session.get('id_usuario')
+
+    if not id_usuario:
+
+        return jsonify({
+            "success": False,
+            "message": "Debes iniciar sesión."
+        }), 401
+
+    conn = None
+    cursor = None
+
+    try:
+
+        conn = get_db_connection()
+
+        cursor = conn.cursor(dictionary=True)
+
+        # ====================================================
+        # 1. VALIDAR PROPIEDAD DE LA MASCOTA
+        # ====================================================
+
+        cursor.execute("""
+            SELECT *
+            FROM registro_mascota
+            WHERE id_mascota = %s
+              AND id_usuario = %s
+              AND estado_registro IN ('activo', 'suspendido')
+        """, (
+            id_mascota,
+            id_usuario
+        ))
+
+        mascota = cursor.fetchone()
+
+        if not mascota:
+
+            return jsonify({
+                "success": False,
+                "message": "Mascota no disponible."
+            }), 404
+
+        # ====================================================
+        # 2. CONSULTAR DATOS DEL TITULAR
+        # ====================================================
+
+        cursor.execute("""
+            SELECT
+                id_usuario,
+                nombre_completo,
+                correo_electronico,
+                telefono
+            FROM usuarios
+            WHERE id_usuario = %s
+              AND estado_cuenta IN ('activo', 'suspendido')
+        """, (id_usuario,))
+
+        titular = cursor.fetchone()
+
+        if not titular:
+
+            return jsonify({
+                "success": False,
+                "message": "No se encontró una cuenta habilitada."
+            }), 403
+
+        # ====================================================
+        # 3. CONSULTAR HISTORIAL CLÍNICO COMPLETO
+        # ====================================================
+
+        cursor.execute("""
+            SELECT *
+            FROM historial_clinico
+            WHERE id_mascota = %s
+            ORDER BY consulta_fecha DESC
+        """, (id_mascota,))
+
+        historial = cursor.fetchall()
+
+        cursor.close()
+        cursor = None
+
+        conn.close()
+        conn = None
+
+        # ====================================================
+        # 4. GENERAR DOCUMENTO PDF
+        # ====================================================
+
+        archivo_pdf = generar_expediente_pdf(
+            mascota=mascota,
+            titular=titular,
+            historial=historial
+        )
+
+        nombre_mascota = secure_filename(
+            str(mascota.get("nombre_mascota") or "Mascota")
+        ) or "Mascota"
+
+        nombre_archivo = (
+            f"KOVA_Expediente_360_{nombre_mascota}.pdf"
+        )
+
+        # ====================================================
+        # 5. ENVIAR PDF AL DISPOSITIVO
+        # ====================================================
+
+        respuesta = send_file(
+            archivo_pdf,
+            mimetype="application/pdf",
+            as_attachment=True,
+            download_name=nombre_archivo,
+            max_age=0
+        )
+
+        respuesta.headers["Cache-Control"] = (
+            "private, no-store, max-age=0"
+        )
+
+        respuesta.headers["X-Content-Type-Options"] = (
+            "nosniff"
+        )
+
+        return respuesta
+
+    except Exception:
+
+        app.logger.exception(
+            "Error al generar el expediente PDF."
+        )
+
+        return jsonify({
+            "success": False,
+            "message": (
+                "No fue posible generar el expediente PDF. "
+                "Inténtalo nuevamente."
+            )
+        }), 500
+
+    finally:
+
+        if cursor is not None:
+            cursor.close()
+
+        if conn is not None:
+            conn.close()
+
+
 @app.route('/obtener_historial/<int:id_mascota>', methods=['GET'])
 def obtener_historial(id_mascota):
     try:
@@ -7202,7 +7362,8 @@ def kova_proteger_mascotas():
         'obtener_galeria_mascota',
         'actualizar_foto_perfil_ia',
         'actualizar_historial',
-        'obtener_historial'
+        'obtener_historial',
+        'descargar_expediente_pdf'
     }
 
     rutas_usuario = {

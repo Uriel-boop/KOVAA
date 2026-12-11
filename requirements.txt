@@ -8,3 +8,4 @@ twilio==9.0.0
 Pillow>=11.0.0
 rembg[cpu]
 google-auth==2.29.0
+reportlab

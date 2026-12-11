@@ -6,8 +6,6 @@
     <title>KOVA 2026 - Expediente Canino</title>
     <!-- FontAwesome para íconos -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <!-- Librería para generar PDF desde HTML -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
     <style>
         :root {
             --primary-accent: #008BA3;        
@@ -508,7 +506,14 @@
                 <!-- Botones de Acción -->
                 <button onclick="abrirModal('registro')" class="btn-action">Registrar Mascota</button>
                 <button onclick="abrirModal('edicion')" class="btn-action">Editar Datos</button>
-                <button class="btn-action" onclick="exportarCarnetPDF()"><i class="fa-solid fa-file-pdf"></i> Exportar Carnet Digital Criptográfico</button>
+                <button
+                    type="button"
+                    class="btn-action"
+                    onclick="exportarCarnetPDF()"
+                >
+                    <i class="fa-solid fa-file-pdf"></i>
+                    Descargar Expediente 360° (PDF)
+                </button>
             </div>
         </aside>
 
@@ -1754,70 +1759,136 @@
         }
 
 
-        function exportarCarnetPDF() {
-            const m = listaMascotas[mascotaSeleccionadaIndex];
-            if (!m) {
-                alert("❌ Selecciona una mascota para exportar su carnet.");
+        // ============================================================
+        // KOVA - EXPORTAR EXPEDIENTE 360°
+        // ============================================================
+
+        let generandoExpedientePDF = false;
+
+        async function exportarCarnetPDF() {
+
+            if (generandoExpedientePDF) {
                 return;
             }
 
-            const datosH = ultimoHistorialClinico || {};
+            const mascota = listaMascotas[mascotaSeleccionadaIndex];
 
-            const elToken = document.getElementById('pdf_token');
-            const elEmision = document.getElementById('pdf_emision');
-            if (elToken) elToken.innerText = `TOKEN: ${m.token_nfc || 'N/A'}`;
-            if (elEmision) elEmision.innerText = `Emisión: ${new Date().toLocaleDateString()}`;
+            if (!mascota || !mascota.id_mascota) {
 
-            const pNombre = document.getElementById('p_nombre');
-            const pSexo = document.getElementById('p_sexo');
-            const pNac = document.getElementById('p_nac');
-            const pPeso = document.getElementById('p_peso');
-            const pRaza = document.getElementById('p_raza');
-            const pColor = document.getElementById('p_color');
-            const pEsteril = document.getElementById('p_esteril');
-            const pSenas = document.getElementById('p_senas');
+                alert(
+                    "Selecciona una mascota para exportar su expediente."
+                );
 
-            if (pNombre) pNombre.innerText = datosH.nombre_mascota || m.nombre_mascota || '';
-            if (pSexo) pSexo.innerText = datosH.sexo || 'Macho';
-            if (pNac) pNac.innerText = datosH.fecha_nacimiento ? datosH.fecha_nacimiento.split('T')[0] : (m.fecha_nacimiento ? m.fecha_nacimiento.split('T')[0] : '');
-            if (pPeso) pPeso.innerText = (datosH.peso || m.peso_kg || '0') + ' Kg';
-            if (pRaza) pRaza.innerText = datosH.raza || m.raza || 'N/A';
-            if (pColor) pColor.innerText = datosH.color || m.color || '';
-            if (pEsteril) pEsteril.innerText = datosH.esterilizado || 'No (Entero)';
-            if (pSenas) pSenas.innerText = datosH.senas_particulares || m.descripcion || 'Sin observaciones';
-
-            const pTutor = document.getElementById('p_tutor');
-            const pTel1 = document.getElementById('p_tel1');
-            const pTel2 = document.getElementById('p_tel2');
-            const pEmail = document.getElementById('p_email');
-
-            if (pTutor) pTutor.innerText = datosH.nombre_tutor || m.nom_tutor || '';
-            if (pTel1) pTel1.innerText = datosH.telefono_1 || m.tel_cont_1 || '';
-            if (pTel2) pTel2.innerText = datosH.telefono_2 || m.tel_cont_2 || '';
-            if (pEmail) pEmail.innerText = datosH.email_tutor || 'No registrado';
-
-            const element = document.getElementById('pdf-template');
-            if (!element) {
-                alert("❌ Error: No se encontró la plantilla del PDF.");
                 return;
             }
 
-            element.style.display = 'block';
+            const boton = document.querySelector(
+                'button[onclick="exportarCarnetPDF()"]'
+            );
 
-            const opt = {
-                margin:       0.3,
-                filename:     `Carnet_Digital_KOVA_${m.nombre_mascota}.pdf`,
-                image:        { type: 'jpeg', quality: 0.98 },
-                html2canvas:  { scale: 2, useCORS: true, logging: false },
-                jsPDF:        { unit: 'in', format: 'letter', orientation: 'portrait' }
-            };
+            const contenidoOriginal = boton
+                ? boton.innerHTML
+                : "";
 
-            html2pdf().from(element).set(opt).save().then(() => {
-                element.style.display = 'none';
-            }).catch(err => {
-                console.error("Error al generar el PDF:", err);
-                element.style.display = 'none';
-            });
+            generandoExpedientePDF = true;
+
+            try {
+
+                if (boton) {
+
+                    boton.disabled = true;
+
+                    boton.innerHTML = `
+                        <i class="fa-solid fa-spinner fa-spin"></i>
+                        Generando expediente...
+                    `;
+                }
+
+                const respuesta = await fetch(
+                    `/api/expediente/pdf/${mascota.id_mascota}`,
+                    {
+                        method: "GET",
+                        credentials: "same-origin",
+                        cache: "no-store"
+                    }
+                );
+
+                if (!respuesta.ok) {
+
+                    const error = await respuesta.json().catch(
+                        () => ({})
+                    );
+
+                    throw new Error(
+                        error.message ||
+                        "No fue posible generar el documento."
+                    );
+                }
+
+                const tipoContenido = respuesta.headers.get(
+                    "Content-Type"
+                ) || "";
+
+                if (!tipoContenido.includes("application/pdf")) {
+
+                    throw new Error(
+                        "El servidor no devolvió un documento PDF."
+                    );
+                }
+
+                const archivo = await respuesta.blob();
+
+                const url = URL.createObjectURL(archivo);
+
+                const enlace = document.createElement("a");
+
+                const nombreSeguro = String(
+                    mascota.nombre_mascota || "Mascota"
+                ).replace(
+                    /[^a-zA-Z0-9áéíóúÁÉÍÓÚñÑ_-]/g,
+                    "_"
+                );
+
+                enlace.href = url;
+
+                enlace.download =
+                    `KOVA_Expediente_360_${nombreSeguro}.pdf`;
+
+                document.body.appendChild(enlace);
+
+                enlace.click();
+
+                enlace.remove();
+
+                setTimeout(() => {
+
+                    URL.revokeObjectURL(url);
+
+                }, 30000);
+
+            } catch (error) {
+
+                console.error(
+                    "Error al generar expediente PDF:",
+                    error
+                );
+
+                alert(
+                    error.message ||
+                    "No fue posible descargar el expediente."
+                );
+
+            } finally {
+
+                generandoExpedientePDF = false;
+
+                if (boton) {
+
+                    boton.disabled = false;
+
+                    boton.innerHTML = contenidoOriginal;
+                }
+            }
         }
 
         function seleccionarFormularioPreventiva(buttonElement, tipoFormulario) {
